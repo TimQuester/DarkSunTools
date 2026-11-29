@@ -170,7 +170,9 @@ namespace DarkSunRE.Services
                 {
                     if (string.Equals(field.Name, "Text", StringComparison.OrdinalIgnoreCase))
                     {
-                        button.Text = field.Value ?? string.Empty;
+                        string newText = field.Value ?? string.Empty;
+                        if (!string.Equals(button.Text, newText, StringComparison.Ordinal))
+                            button.Text = newText;
                         continue;
                     }
 

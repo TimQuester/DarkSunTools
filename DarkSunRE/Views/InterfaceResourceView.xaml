@@ -25,7 +25,6 @@
                       AutoGenerateColumns="False"
                       CanUserAddRows="False"
                       HeadersVisibility="Column"
-                      CellEditEnding="WindGrid_CellEditEnding"
                       Visibility="{Binding IsWindow, Converter={StaticResource BoolToVisibility}}">
                 <DataGrid.Columns>
                     <DataGridTextColumn Header="Item" Binding="{Binding Tag}" IsReadOnly="True" Width="80"/>

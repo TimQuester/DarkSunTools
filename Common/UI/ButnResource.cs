@@ -106,10 +106,20 @@ namespace DSunTools.Common.UI
                 if (text.Length > byte.MaxValue)
                     throw new InvalidOperationException("BUTN text is limited to 255 one-byte characters.");
                 byte[] prefix = _bytes.Length >= TextOffset ? _bytes[..TextOffset] : new byte[TextOffset];
+
+                // Shipped BUTN chunks are often longer than the 110-byte field
+                // block plus the text: the trailing bytes are engine data and
+                // must survive a text edit. Dropping them (as the old code did)
+                // silently truncated buttons and broke the game menus.
+                int oldTextLength = _bytes.Length > TextLengthOffset ? _bytes[TextLengthOffset] : 0;
+                int tailStart = Math.Min(_bytes.Length, TextOffset + oldTextLength);
+                int tailLength = Math.Max(0, _bytes.Length - tailStart);
                 byte[] textBytes = Encoding.Latin1.GetBytes(text);
-                var result = new byte[TextOffset + textBytes.Length];
+                var result = new byte[TextOffset + textBytes.Length + tailLength];
                 Array.Copy(prefix, result, Math.Min(prefix.Length, result.Length));
                 Array.Copy(textBytes, 0, result, TextOffset, textBytes.Length);
+                if (tailLength > 0)
+                    Array.Copy(_bytes, tailStart, result, TextOffset + textBytes.Length, tailLength);
                 result[TextLengthOffset] = (byte)textBytes.Length;
                 _bytes = result;
                 UpdateHeaderLength();

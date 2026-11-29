@@ -38,35 +38,10 @@ namespace DarkSunRE.Services
             if (project == null || file?.Resources == null)
                 return result;
 
-            string combinedUiJson = InterfaceJsonStore.GetPath(project, file);
-            if (!string.IsNullOrWhiteSpace(combinedUiJson) && File.Exists(combinedUiJson))
-            {
-                try
-                {
-                    result.Imported += InterfaceJsonStore.Apply(project, file, combinedUiJson);
-                }
-                catch (Exception ex)
-                {
-                    result.Errors.Add($"{Path.GetFileName(combinedUiJson)}: {ex.Message}");
-                }
-            }
+            var folders = GetFolders(project, file.Name).ToList();
 
-            foreach (string folder in GetFolders(project, file.Name))
+            foreach (string folder in folders)
             {
-                // Accept the old folder-based ui.json files as a migration aid.
-                string legacyUiJson = Path.Combine(folder, InterfaceJsonStore.LegacyFileName);
-                if (File.Exists(legacyUiJson))
-                {
-                    try
-                    {
-                        result.Imported += InterfaceJsonStore.Apply(project, file, legacyUiJson);
-                    }
-                    catch (Exception ex)
-                    {
-                        result.Errors.Add($"{InterfaceJsonStore.LegacyFileName}: {ex.Message}");
-                    }
-                }
-
                 foreach (ResourceInfo resource in file.Resources)
                 {
                     string prefix = $"{resource.Tag.Trim()}-{resource.Number}";
@@ -83,7 +58,7 @@ namespace DarkSunRE.Services
 
                     try
                     {
-                        if (resource.Type == ResourceType.Image &&
+                        if ((resource.Type == ResourceType.Image || resource.Type == ResourceType.Animation) &&
                             candidates.Any(path => string.Equals(Path.GetExtension(path), ".png", StringComparison.OrdinalIgnoreCase)))
                         {
                             byte[] original = gff.GetResourceData(resource.Tag, resource.Number);
@@ -131,6 +106,41 @@ namespace DarkSunRE.Services
                 }
             }
 
+            // UI JSON is the saved state of the WIND/BUTN editors. Apply it after
+            // the asset folders: importing an ICON in a new size also shifts the
+            // owning buttons/window items, and if the JSON (which already holds
+            // those shifted values) were applied first, every generation would
+            // move the buttons once more and the menus would drift off-screen.
+            foreach (string folder in folders)
+            {
+                // Accept the old folder-based ui.json files as a migration aid.
+                string legacyUiJson = Path.Combine(folder, InterfaceJsonStore.LegacyFileName);
+                if (!File.Exists(legacyUiJson))
+                    continue;
+
+                try
+                {
+                    result.Imported += InterfaceJsonStore.Apply(project, file, legacyUiJson);
+                }
+                catch (Exception ex)
+                {
+                    result.Errors.Add($"{InterfaceJsonStore.LegacyFileName}: {ex.Message}");
+                }
+            }
+
+            string combinedUiJson = InterfaceJsonStore.GetPath(project, file);
+            if (!string.IsNullOrWhiteSpace(combinedUiJson) && File.Exists(combinedUiJson))
+            {
+                try
+                {
+                    result.Imported += InterfaceJsonStore.Apply(project, file, combinedUiJson);
+                }
+                catch (Exception ex)
+                {
+                    result.Errors.Add($"{Path.GetFileName(combinedUiJson)}: {ex.Message}");
+                }
+            }
+
             return result;
         }
 
@@ -138,7 +148,16 @@ namespace DarkSunRE.Services
         {
             string stem = Path.GetFileNameWithoutExtension(fileName);
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (string root in new[] { project.ModifiedGamePath, project.JsonFolderPath, project.OriginalGamePath })
+
+            // The tool keeps its asset folders (Resource, Cine, Glyphs) next to
+            // the .dsproj file, which is not one of the configured game paths.
+            string projectFolder = null;
+            if (!string.IsNullOrWhiteSpace(project.ProjectFilePath))
+                projectFolder = Path.GetDirectoryName(project.ProjectFilePath);
+            if (string.IsNullOrWhiteSpace(projectFolder) && !string.IsNullOrWhiteSpace(project.JsonFolderPath))
+                projectFolder = Path.GetDirectoryName(project.JsonFolderPath);
+
+            foreach (string root in new[] { project.ModifiedGamePath, project.JsonFolderPath, project.OriginalGamePath, projectFolder })
             {
                 if (string.IsNullOrWhiteSpace(root))
                     continue;
@@ -169,38 +188,89 @@ namespace DarkSunRE.Services
             if (pngs.Count == 0)
                 return null;
 
-            Palette palette = FindPalette(file);
-            if (palette == null)
-                throw new InvalidDataException("No PAL palette is available for automatic image import.");
-
             var imported = pngs.Select(entry => AnimationPngCodec.ImportFrame(entry.Path)).ToList();
             int width = imported[0].Width;
             int height = imported[0].Height;
             if (imported.Any(frame => frame.Width != width || frame.Height != height))
                 throw new InvalidDataException("Imported PNG frames have different dimensions.");
 
+            var gff = GffFile.Create(file.Data);
+            bool bma = resource.Tag.Trim() == "CMAT" || file.Resources.Any(candidate =>
+                candidate.Tag == "BMA " || candidate.Tag == "ACF ");
+
+            Palette palette = FindPalette(file);
+            // Cinematics switch palettes during playback (the ACF script holds
+            // the palette timeline). Use the per-frame palettes when the ACF
+            // provides them, otherwise fall back to the single PAL chunk.
+            IReadOnlyList<Palette> framePalettes = bma ? GetFramePalettes(file, gff, resource.Number) : null;
+            if (palette == null && (framePalettes == null || framePalettes.Count == 0))
+                throw new InvalidDataException("No PAL palette is available for automatic image import.");
+
             var pixels = new List<byte[]>();
             var masks = new List<System.Collections.BitArray?>();
-            foreach (var frame in imported)
+            for (int i = 0; i < imported.Count; i++)
             {
-                var remap = AnimationPngCodec.RemapToPalette(frame, palette);
-                pixels.Add(remap.Pixels);
+                var frame = imported[i];
+                Palette targetPalette = framePalettes != null && framePalettes.Count > 0
+                    ? framePalettes[Math.Min(i, framePalettes.Count - 1)]
+                    : palette;
+                pixels.Add(AnimationPngCodec.RemapToPalette(frame, targetPalette).Pixels);
                 masks.Add(frame.AlphaMask);
             }
 
-            bool bma = resource.Tag.Trim() == "CMAT" || file.Resources.Any(candidate =>
-                candidate.Tag == "BMA " || candidate.Tag == "ACF ");
             byte[] encoded;
             if (bma)
             {
                 BmaAnimation currentAnimation = BmaReader.Read(current);
                 if (width != currentAnimation.Width || height != currentAnimation.Height)
                     throw new InvalidDataException("BMA/CMAT frame dimensions cannot be changed by an image import.");
-                encoded = BmaWriter.Write(
-                    pixels,
-                    width,
-                    height,
-                    currentAnimation.Containers.Select(container => container.FrameCount).ToList());
+
+                // The ACF timeline is authoritative for the container/frame
+                // layout, and it stores each container's byte size. Both have
+                // to be kept in sync with the re-encoded BMA stream, exactly
+                // like the animation editor does.
+                ResourceInfo acfResource = file.Resources.FirstOrDefault(candidate =>
+                    string.Equals(candidate.Tag?.Trim(), "ACF", StringComparison.Ordinal) &&
+                    candidate.Number == resource.Number);
+                byte[] acfData = null;
+                if (acfResource != null)
+                    acfData = acfResource.ModifiedData ?? gff.GetResourceData(acfResource.Tag, acfResource.Number);
+
+                IReadOnlyList<int> containerLayout = null;
+                if (acfData != null)
+                {
+                    var acfSegments = AcfSegmentPatcher.ReadSegments(acfData);
+                    if (acfSegments.Count > 0)
+                    {
+                        containerLayout = acfSegments.Select(segment => segment.FrameCount).ToList();
+                        int expectedFrames = containerLayout.Sum();
+                        if (pixels.Count > expectedFrames)
+                        {
+                            // More PNGs than the timeline expects: keep the
+                            // timeline length, ignore the extra tail frames.
+                            pixels.RemoveRange(expectedFrames, pixels.Count - expectedFrames);
+                        }
+                        else if (pixels.Count < expectedFrames)
+                        {
+                            throw new InvalidDataException(
+                                $"The ACF timeline expects {expectedFrames} frames, but only {pixels.Count} PNG frame(s) were found.");
+                        }
+                    }
+                }
+
+                IReadOnlyList<int> layout = containerLayout ??
+                    currentAnimation.Containers.Select(container => container.FrameCount).ToList();
+                encoded = BmaWriter.Write(pixels, width, height, layout);
+
+                if (acfData != null)
+                {
+                    BmaAnimation encodedAnimation = BmaReader.Read(encoded);
+                    var segments = encodedAnimation.Containers
+                        .Select((container, index) => new AcfSegmentInfo(index, container.FrameCount, container.Size))
+                        .ToList();
+                    acfResource.ModifiedData = AcfSegmentPatcher.RebuildSegments(acfData, segments);
+                    acfResource.IsModified = true;
+                }
             }
             else
             {
@@ -223,9 +293,57 @@ namespace DarkSunRE.Services
             return encoded;
         }
 
-        private static Palette FindPalette(ResourceFile file)
+        /// <summary>
+        /// Replays the ACF palette timeline of the cinematics up to (and
+        /// including) the given BMA number, mirroring the animation editor:
+        /// most cinematics inherit the palette left by the previous one.
+        /// </summary>
+        private static IReadOnlyList<Palette> GetFramePalettes(ResourceFile file, GffFile gff, int animationNumber)
         {
-            ResourceInfo paletteResource = file.Resources.FirstOrDefault(resource =>
+            var acfResources = (file.Resources ?? new List<ResourceInfo>())
+                .Where(resource => string.Equals(resource.Tag?.Trim(), "ACF", StringComparison.Ordinal))
+                .OrderBy(resource => resource.Number)
+                .ToList();
+            if (acfResources.Count == 0)
+                return null;
+
+            Func<int, Palette> resolvePalette = paletteId =>
+            {
+                ResourceInfo paletteResource = file.Resources.FirstOrDefault(resource =>
+                    string.Equals(resource.Tag?.Trim(), "PAL", StringComparison.Ordinal) &&
+                    resource.Number == paletteId);
+                if (paletteResource == null)
+                    return null;
+
+                byte[] paletteData = gff.GetResourceData(paletteResource.Tag, paletteResource.Number);
+                return paletteData != null && paletteData.Length == 768
+                    ? Palette.FromPalData(paletteData)
+                    : null;
+            };
+
+            byte[] activePalette = null;
+            AcfPaletteTimeline targetTimeline = null;
+            foreach (ResourceInfo acfResource in acfResources.Where(resource => resource.Number <= animationNumber))
+            {
+                byte[] acfData = acfResource.ModifiedData ?? gff.GetResourceData(acfResource.Tag, acfResource.Number);
+                AcfPaletteTimeline timeline = AcfPaletteTimelineReader.Read(acfData, activePalette, resolvePalette);
+                if (timeline.FinalPaletteData != null)
+                    activePalette = timeline.FinalPaletteData;
+                if (acfResource.Number == animationNumber)
+                    targetTimeline = timeline;
+            }
+
+            if (targetTimeline == null)
+                return null;
+            if (targetTimeline.FramePalettes.Count > 0)
+                return targetTimeline.FramePalettes;
+            if (targetTimeline.FinalPalette != null)
+                return new[] { targetTimeline.FinalPalette };
+            return null;
+        }
+
+        private static Palette FindPalette(ResourceFile file)
+        {            ResourceInfo paletteResource = file.Resources.FirstOrDefault(resource =>
                 resource.Tag == "PAL " && resource.Number == 1000)
                 ?? file.Resources.FirstOrDefault(resource => resource.Tag == "PAL ");
             if (paletteResource == null)
@@ -281,7 +399,11 @@ namespace DarkSunRE.Services
                 InterfaceFieldJson text = dto.Fields?.FirstOrDefault(field =>
                     string.Equals(field.Name, "Text", StringComparison.OrdinalIgnoreCase));
                 if (text != null)
-                    button.Text = text.Value ?? string.Empty;
+                {
+                    string newText = text.Value ?? string.Empty;
+                    if (!string.Equals(button.Text, newText, StringComparison.Ordinal))
+                        button.Text = newText;
+                }
                 resource.ModifiedData = button.Build();
                 return true;
             }

@@ -262,6 +262,7 @@ namespace DarkSunRE.Services
                     ProjectType = dto.GameType,
                     TransliterationRules = dto.TransliterationRules ?? new List<TransliterationRule>()
                 };
+                project.ProjectFilePath = projectFilePath;
 
                 progress?.Report(new StatusMessage { Message = "Loading resource files...", Type = StatusMessageType.Progress, IsIndeterminate = false, Progress = 0, Timestamp = DateTime.Now });
 

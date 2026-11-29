@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 
 namespace DarkSunRE.Models
 {
@@ -68,6 +68,11 @@ namespace DarkSunRE.Models
         /// Путь к репозиторию с сериализованными данными
         /// </summary>
         public string JsonFolderPath { get; set; }                
+        /// <summary>
+        /// Path to the .dsproj file the project was loaded from. Its folder is
+        /// where the tool keeps the Resource/Cine/Glyphs asset folders.
+        /// </summary>
+        public string ProjectFilePath { get; set; }
         /// <summary>
         /// Дата создания проекта
         /// </summary>

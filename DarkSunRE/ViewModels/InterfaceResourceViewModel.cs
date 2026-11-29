@@ -5,46 +5,106 @@ using DSunTools.Common.UI;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Windows.Input;
 
 namespace DarkSunRE.ViewModels
 {
-    public sealed class InterfaceFieldViewModel
+    public sealed class InterfaceFieldViewModel : INotifyPropertyChanged
     {
+        private string _value;
+
         public InterfaceFieldViewModel(string name, string originalValue, string value, bool numeric)
         {
             Name = name;
             OriginalValue = originalValue;
-            Value = value;
+            _value = value;
             IsNumeric = numeric;
         }
 
         public string Name { get; }
         public string OriginalValue { get; }
-        public string Value { get; set; }
         public bool IsNumeric { get; }
+
+        public string Value
+        {
+            get => _value;
+            set
+            {
+                if (string.Equals(_value, value, StringComparison.Ordinal))
+                    return;
+                _value = value;
+                OnPropertyChanged();
+            }
+        }
+
+        public event PropertyChangedEventHandler PropertyChanged;
+
+        private void OnPropertyChanged([CallerMemberName] string name = null)
+        {
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+        }
     }
 
-    public sealed class InterfaceItemViewModel
+    public sealed class InterfaceItemViewModel : INotifyPropertyChanged
     {
-        public InterfaceItemViewModel(string tag, uint id, short originalX, short originalY)
+        private short _x;
+        private short _y;
+
+        public InterfaceItemViewModel(
+            string tag,
+            uint id,
+            short originalX,
+            short originalY,
+            short x,
+            short y)
         {
             Tag = tag;
             Id = id;
             OriginalX = originalX;
             OriginalY = originalY;
-            X = originalX;
-            Y = originalY;
+            _x = x;
+            _y = y;
         }
 
         public string Tag { get; }
         public uint Id { get; }
         public short OriginalX { get; }
         public short OriginalY { get; }
-        public short X { get; set; }
-        public short Y { get; set; }
+
+        public short X
+        {
+            get => _x;
+            set
+            {
+                if (_x == value)
+                    return;
+                _x = value;
+                OnPropertyChanged();
+            }
+        }
+
+        public short Y
+        {
+            get => _y;
+            set
+            {
+                if (_y == value)
+                    return;
+                _y = value;
+                OnPropertyChanged();
+            }
+        }
+
+        public event PropertyChangedEventHandler PropertyChanged;
+
+        private void OnPropertyChanged([CallerMemberName] string name = null)
+        {
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+        }
     }
 
     public sealed class InterfaceResourceJson
@@ -120,22 +180,33 @@ namespace DarkSunRE.ViewModels
             Title = $"{container.Name}:{resourceInfo.Tag.Trim()}-{resourceInfo.Number}";
             File = container.FullPath;
 
+            // Initialize can run again on the same instance when a tab is
+            // reloaded, so drop the old subscriptions before rebuilding.
+            foreach (InterfaceItemViewModel item in Items)
+                item.PropertyChanged -= OnEditableValueChanged;
+            foreach (InterfaceFieldViewModel field in Fields)
+                field.PropertyChanged -= OnEditableValueChanged;
+
             Items.Clear();
             Fields.Clear();
-
             if (IsWindow)
             {
                 WindResource original = WindResource.Parse(originalBytes);
                 _currentWind = WindResource.Parse(currentBytes);
+
+                // "Original X/Y" always shows the untouched game record;
+                // "New X/Y" starts from the current record, which may already
+                // contain edits loaded from ModifiedData or a generated file.
                 foreach (WindItem current in _currentWind.Items)
                 {
-                    WindItem originalItem = original.Items.FirstOrDefault(item =>
-                        string.Equals(item.Tag, current.Tag, StringComparison.Ordinal) && item.Id == current.Id);
+                    WindItem originalItem = original.FindItem(current.Tag, current.Id);
                     Items.Add(new InterfaceItemViewModel(
                         current.Tag,
                         current.Id,
                         originalItem?.X ?? current.X,
-                        originalItem?.Y ?? current.Y));
+                        originalItem?.Y ?? current.Y,
+                        current.X,
+                        current.Y));
                 }
             }
             else
@@ -153,7 +224,19 @@ namespace DarkSunRE.ViewModels
                 AddField("Text", original.Text, _currentButn.Text, false);
             }
 
+            foreach (InterfaceItemViewModel item in Items)
+                item.PropertyChanged += OnEditableValueChanged;
+            foreach (InterfaceFieldViewModel field in Fields)
+                field.PropertyChanged += OnEditableValueChanged;
+
             IsModified = false;
+        }
+
+        private void OnEditableValueChanged(object sender, PropertyChangedEventArgs e)
+        {
+            // Editing a cell (but not Save itself) marks the tab dirty so the
+            // user can see that the change has not been applied yet.
+            IsModified = true;
         }
 
         public override void Save()

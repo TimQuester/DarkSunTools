@@ -118,64 +118,233 @@ namespace DarkSunRE.Services
             {
                 if (item == null || !byOffset.TryGetValue(item.Offset, out ExeStringEntry? entry))
                     continue;
-                if (item.Length != entry.Length)
-                    continue;
-                if (string.Equals(entry.Text, item.TranslatedText, StringComparison.Ordinal))
-                    continue;
 
-                entry.Text = item.TranslatedText ?? string.Empty;
-                applied++;
+                bool changed = false;
+                if (item.Length >= 1 && entry.Length != item.Length)
+                {
+                    // The JSON records the slot length as exported from the
+                    // reference executable; use it so the save reproduces the
+                    // same byte range (the scanner may see a different length
+                    // when translated text ends earlier than the original).
+                    if (entry.Length > item.Length)
+                        entry.ZeroTailLength = entry.Length - item.Length;
+                    entry.Length = item.Length;
+                    changed = true;
+                }
+
+                string text = item.TranslatedText ?? string.Empty;
+                if (!string.Equals(entry.Text, text, StringComparison.Ordinal))
+                {
+                    entry.Text = text;
+                    changed = true;
+                }
+
+                if (changed)
+                    applied++;
             }
 
             return applied;
         }
 
-        public static int Save(
+        /// <summary>
+        /// Two byte fixes that live outside the string table. They are applied
+        /// after all strings have been written (see EXE_PATCH_SPEC.md).
+        /// </summary>
+        private static readonly (int Offset, byte OldValue, byte NewValue, string Comment)[] FixedPatches =
+        {
+            (0x497D3, 0x44, 0x65, "0x497D3: одиночная 'D' -> 'e'"),
+            (0x497D5, 0x2B, 0x26, "0x497D5: одиночный '+' -> '&'")
+        };
+
+        /// <summary>
+        /// Loads the strings and decodes them for editing (game charset ->
+        /// display characters with the project's transliteration table).
+        /// </summary>
+        public static IReadOnlyList<ExeStringEntry> LoadForEditing(
+            string exePath,
+            IEnumerable<GplTransliterationRule>? rules)
+        {
+            var entries = Load(exePath).ToList();
+            foreach (ExeStringEntry entry in entries)
+                entry.Initialize(GplTransliteration.DecodeToDisplay(entry.OriginalText, rules));
+            return entries;
+        }
+
+        /// <summary>
+        /// Applies <c>DSUN_texts.json</c> to the executable and then the two
+        /// fixed byte patches. The JSON is the source of truth for the text.
+        /// </summary>
+        public static ExeSaveResult ApplyJson(
+            string exePath,
+            string jsonPath,
+            IEnumerable<GplTransliterationRule>? rules)
+        {
+            ExeStringsExport? import;
+            using (var stream = new FileStream(jsonPath, FileMode.Open, FileAccess.Read))
+                import = JsonSerializer.Deserialize<ExeStringsExport>(stream);
+            if (import?.Strings == null || import.Strings.Count == 0)
+                throw new InvalidOperationException($"Файл {Path.GetFileName(jsonPath)} не содержит строк.");
+
+            var entries = new List<ExeStringEntry>(import.Strings.Count);
+            byte[] source = File.ReadAllBytes(exePath);
+            foreach (ExeStringEntryExport? item in import.Strings)
+            {
+                if (item == null || item.Length < 1)
+                    continue;
+
+                var entry = new ExeStringEntry
+                {
+                    Offset = item.Offset,
+                    Length = item.Length,
+                    OriginalText = item.OriginalText ?? string.Empty
+                };
+
+                // The JSON records the slot length as scanned from the
+                // reference build. When the translated text ended earlier than
+                // in the source executable, the reference also zeroed the rest
+                // of the original slot; reproduce that here.
+                int sourceSlot = GetSlotLength(source, item.Offset);
+                if (sourceSlot > item.Length)
+                    entry.ZeroTailLength = sourceSlot - item.Length;
+
+                entry.Initialize(item.TranslatedText ?? string.Empty);
+                entries.Add(entry);
+            }
+
+            return Save(exePath, entries, rules);
+        }
+
+        /// <summary>
+        /// Writes every string (not only the edited ones) padded with spaces to
+        /// <c>Length - 1</c> bytes and terminated with NUL, then applies the two
+        /// fixed byte patches. The file is never resized; edits are idempotent.
+        /// </summary>
+        public static ExeSaveResult Save(
             string exePath,
             IEnumerable<ExeStringEntry> entries,
             IEnumerable<GplTransliterationRule>? rules)
         {
-            var changed = (entries ?? Enumerable.Empty<ExeStringEntry>())
-                .Where(entry => entry.IsDirty)
-                .ToList();
-            if (changed.Count == 0)
-                return 0;
-
+            var list = (entries ?? Enumerable.Empty<ExeStringEntry>()).ToList();
             byte[] bytes = File.ReadAllBytes(exePath);
-            var encoded = new List<(ExeStringEntry Entry, byte[] Data)>();
-            foreach (ExeStringEntry entry in changed)
+
+            var encoded = new List<(ExeStringEntry Entry, byte[] Data)>(list.Count);
+            foreach (ExeStringEntry entry in list)
             {
-                string gameText = GplTransliteration.EncodeToGameCharset(entry.Text, rules);
-                if (gameText.Any(character => character > byte.MaxValue || character == '\0'))
+                if (entry.Length < 1 || entry.Offset < 0 || entry.Offset + entry.Length > bytes.Length)
                 {
                     throw new InvalidOperationException(
-                        $"Строка «{entry.OriginalText}» (0x{entry.Offset:X}) содержит символ, " +
-                        "который нельзя записать в однобайтовую кодировку игры.");
+                        $"Строка 0x{entry.Offset:X} (длина {entry.Length}) выходит за пределы файла.");
                 }
 
-                byte[] data = Encoding.Latin1.GetBytes(gameText);
-                if (data.Length + 1 > entry.Length)
+                byte[] data = Encode(entry, rules);
+                int capacity = entry.Length - 1;
+                if (data.Length > capacity)
                 {
                     throw new InvalidOperationException(
                         $"Строка «{entry.OriginalText}» (0x{entry.Offset:X}) не влезает: " +
-                        $"{data.Length} символов, а в EXE под неё отведено {entry.Length - 1}.");
+                        $"{data.Length} символов, а в EXE под неё отведено {capacity}.");
                 }
 
                 encoded.Add((entry, data));
             }
 
+            int stringsChanged = 0;
+            foreach (var (entry, data) in encoded)
+            {
+                int capacity = entry.Length - 1;
+                var region = new byte[entry.Length];
+                for (int i = 0; i < capacity; i++)
+                    region[i] = (byte)' ';
+                Array.Copy(data, 0, region, 0, data.Length);
+                region[capacity] = 0;
+
+                int tail = Math.Max(0, entry.ZeroTailLength);
+                if (entry.Offset + entry.Length + tail > bytes.Length)
+                    tail = Math.Max(0, bytes.Length - entry.Offset - entry.Length);
+
+                bool differs = false;
+                for (int i = 0; i < region.Length; i++)
+                {
+                    if (bytes[entry.Offset + i] != region[i])
+                    {
+                        differs = true;
+                        break;
+                    }
+                }
+
+                if (!differs)
+                {
+                    for (int i = 0; i < tail; i++)
+                    {
+                        if (bytes[entry.Offset + entry.Length + i] != 0)
+                        {
+                            differs = true;
+                            break;
+                        }
+                    }
+                }
+
+                if (!differs)
+                    continue;
+
+                Array.Copy(region, 0, bytes, entry.Offset, region.Length);
+                if (tail > 0)
+                    Array.Clear(bytes, entry.Offset + entry.Length, tail);
+                stringsChanged++;
+            }
+
+            int patchesChanged = 0;
+            foreach (var patch in FixedPatches)
+            {
+                if (patch.Offset < 0 || patch.Offset >= bytes.Length)
+                {
+                    throw new InvalidOperationException(
+                        $"Патч {patch.Comment}: адрес 0x{patch.Offset:X} вне файла.");
+                }
+
+                byte current = bytes[patch.Offset];
+                if (current == patch.NewValue)
+                    continue;
+                if (current != patch.OldValue)
+                {
+                    throw new InvalidOperationException(
+                        $"Патч {patch.Comment}: ожидалось 0x{patch.OldValue:X2} или 0x{patch.NewValue:X2}, " +
+                        $"а по адресу 0x{patch.Offset:X} лежит 0x{current:X2}.");
+                }
+
+                bytes[patch.Offset] = patch.NewValue;
+                patchesChanged++;
+            }
+
+            var result = new ExeSaveResult
+            {
+                StringsChanged = stringsChanged,
+                StringsTotal = list.Count,
+                PatchesChanged = patchesChanged
+            };
+
+            if (stringsChanged == 0 && patchesChanged == 0)
+                return result;
+
             string backupPath = exePath + ".bak";
             if (!File.Exists(backupPath))
                 File.Copy(exePath, backupPath);
 
-            foreach (var (entry, data) in encoded)
+            File.WriteAllBytes(exePath, bytes);
+            return result;
+        }
+
+        private static byte[] Encode(ExeStringEntry entry, IEnumerable<GplTransliterationRule>? rules)
+        {
+            string gameText = GplTransliteration.EncodeToGameCharset(entry.Text, rules);
+            if (gameText.Any(character => character > byte.MaxValue || character == '\0'))
             {
-                Array.Clear(bytes, entry.Offset, entry.Length);
-                Array.Copy(data, 0, bytes, entry.Offset, data.Length);
+                throw new InvalidOperationException(
+                    $"Строка «{entry.OriginalText}» (0x{entry.Offset:X}) содержит символ, " +
+                    "который нельзя записать в однобайтовую кодировку игры.");
             }
 
-            File.WriteAllBytes(exePath, bytes);
-            return encoded.Count;
+            return Encoding.Latin1.GetBytes(gameText);
         }
 
         private static void GetImageLayout(byte[] bytes, out int headerSize, out int imageLength)
@@ -217,6 +386,22 @@ namespace DarkSunRE.Services
         }
 
         private static bool IsPrintable(byte value) => value >= 0x20 && value <= 0x7E;
+
+        /// <summary>
+        /// Length of the printable NUL-terminated string at <paramref name="offset"/>
+        /// in the source file, including its terminator (0 when there is none).
+        /// </summary>
+        private static int GetSlotLength(byte[] bytes, int offset)
+        {
+            if (offset < 0 || offset >= bytes.Length || !IsPrintable(bytes[offset]))
+                return 0;
+
+            int index = offset;
+            while (index < bytes.Length && IsPrintable(bytes[index]))
+                index++;
+
+            return index < bytes.Length && bytes[index] == 0 ? index - offset + 1 : 0;
+        }
 
         private static bool ContainsLetter(byte[] bytes, int start, int length)
         {

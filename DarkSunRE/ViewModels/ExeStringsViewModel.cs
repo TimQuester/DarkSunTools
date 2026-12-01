@@ -153,12 +153,13 @@ namespace DarkSunRE.ViewModels
         {
             try
             {
-                int count = ExeStringService.Save(_exePath, _all, _rules);
+                ExeSaveResult result = ExeStringService.Save(_exePath, _all, _rules);
                 foreach (ExeStringEntry entry in _all)
                     entry.Initialize(entry.Text);
-                Status = count == 0
+                Status = result.StringsChanged == 0 && result.PatchesChanged == 0
                     ? "Изменений нет."
-                    : $"Сохранено строк: {count}. Резервная копия: {_exePath}.bak";
+                    : $"Записано строк: {result.StringsTotal} (изменено {result.StringsChanged}), " +
+                      $"байтовых патчей: {result.PatchesChanged}. Резервная копия: {_exePath}.bak";
             }
             catch (Exception ex)
             {

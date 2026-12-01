@@ -11,12 +11,23 @@ namespace DarkSunRE.Models
     /// </summary>
     public class ExeStringEntry : INotifyPropertyChanged
     {
+        private int _length;
         private string _text;
 
         public int Offset { get; init; }
 
         /// <summary>Bytes available for the string including its NUL terminator.</summary>
-        public int Length { get; init; }
+        public int Length
+        {
+            get => _length;
+            set
+            {
+                if (_length == value)
+                    return;
+                _length = value;
+                OnPropertyChanged();
+            }
+        }
 
         /// <summary>Text exactly as stored in the EXE (game charset).</summary>
         public string OriginalText { get; init; } = string.Empty;
@@ -35,6 +46,13 @@ namespace DarkSunRE.Models
             OnPropertyChanged(nameof(Text));
             OnPropertyChanged(nameof(IsDirty));
         }
+
+        /// <summary>
+        /// Bytes after <see cref="Length"/> that must be zeroed. A translation
+        /// that is shorter than the original slot leaves the original tail in
+        /// place; the reference build zeroes it, so the editor must do the same.
+        /// </summary>
+        public int ZeroTailLength { get; set; }
 
         /// <summary>True when a pointer in the EXE image points at this string.</summary>
         public bool Referenced { get; init; }

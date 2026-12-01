@@ -22,6 +22,14 @@ namespace DarkSunRE.Models
         private const int RecordSize = 25;
         private const int StringAreaSize = 22;
 
+        /// <summary>
+        /// Maximum length of a NAME string in encoded (transliterated) bytes.
+        /// The engine addresses records as NAME + index*25 and prints the
+        /// NUL-terminated string from the record start, so the name must fit
+        /// the 22-byte string area together with its terminator.
+        /// </summary>
+        public const int MaxNameLength = StringAreaSize - 1;
+
         public void LoadFromBytes(byte[] data)
         {
             Entries.Clear();
@@ -80,19 +88,29 @@ namespace DarkSunRE.Models
                 {
                     byte[] mainNameBytes = EncodeName(entry.MainName, rules);
                     byte[] pathBytes = EncodeName(entry.Path, rules);
-                    int stringBytes = mainNameBytes.Length + 1 + pathBytes.Length + 1;
-                    if (stringBytes > StringAreaSize)
+                    if (mainNameBytes.Length + 1 > StringAreaSize)
                     {
                         throw new InvalidOperationException(
-                            $"NAME entry '{entry.MainName}' needs {stringBytes} bytes in the 22-byte string area.");
+                            $"NAME entry '{entry.MainName}' needs {mainNameBytes.Length} encoded bytes for the name, " +
+                            $"but the game's fixed 25-byte NAME record allows at most {MaxNameLength} characters " +
+                            "(after transliteration). Shorten the name.");
                     }
+
+                    // The engine prints only the NUL-terminated name from the
+                    // start of the record; the second string is a leftover
+                    // wildcard template that the game does not read. Give the
+                    // name as much room as it needs and keep only the tail of
+                    // the path that still fits.
+                    int remaining = StringAreaSize - (mainNameBytes.Length + 1);
+                    int pathLength = Math.Min(pathBytes.Length, remaining);
+                    int pathStart = pathBytes.Length - pathLength;
 
                     ms.Write(mainNameBytes, 0, mainNameBytes.Length);
                     ms.WriteByte(0);
-                    ms.Write(pathBytes, 0, pathBytes.Length);
-                    ms.WriteByte(0);
+                    if (pathLength > 0)
+                        ms.Write(pathBytes, pathStart, pathLength);
 
-                    for (int i = stringBytes; i < StringAreaSize; i++)
+                    for (int i = pathLength; i < remaining; i++)
                         ms.WriteByte(0);
 
                     ms.Write(BitConverter.GetBytes(entry.Index), 0, 2);

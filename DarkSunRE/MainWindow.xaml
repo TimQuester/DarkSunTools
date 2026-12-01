@@ -71,6 +71,7 @@
                     </MenuItem>
                     <MenuItem Header="_Save Project" Command="Save" InputGestureText="Ctrl+S"/>
                     <MenuItem Header="Project Settings" Command="Properties"/>
+                    <MenuItem Header="DSUN.EXE _strings..." Click="ExeStringsMenuItem_Click"/>
                     <Separator/>
                     <MenuItem Header="E_xit" Command="{Binding ExitCommand}"/>
                 </MenuItem>

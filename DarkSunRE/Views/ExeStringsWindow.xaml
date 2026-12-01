@@ -1,0 +1,55 @@
+<Window x:Class="DarkSunRE.Views.ExeStringsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="DSUN.EXE — захардкоженные строки"
+        Height="720" Width="1040"
+        WindowStartupLocation="CenterOwner">
+    <DockPanel>
+        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="8">
+            <TextBlock Text="Поиск:" VerticalAlignment="Center" />
+            <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
+                     Width="240" Margin="4,0" VerticalContentAlignment="Center" />
+            <CheckBox Content="Только со ссылками"
+                      IsChecked="{Binding ReferencedOnly}"
+                      VerticalAlignment="Center" Margin="12,0" />
+            <Button Content="Экспорт JSON"
+                    Command="{Binding ExportJsonCommand}"
+                    Padding="12,4" Margin="12,0,0,0" />
+            <Button Content="Импорт JSON"
+                    Command="{Binding ImportJsonCommand}"
+                    Padding="12,4" Margin="4,0,0,0" />
+            <Button Content="Сохранить"
+                    Command="{Binding SaveCommand}"
+                    Padding="12,4" Margin="4,0,0,0" />
+            <TextBlock Text="{Binding Status}" Margin="12,0"
+                       VerticalAlignment="Center" Foreground="Firebrick"
+                       TextTrimming="CharacterEllipsis" MaxWidth="420" />
+        </StackPanel>
+        <StackPanel DockPanel.Dock="Bottom" Margin="8,4">
+            <TextBlock Text="{Binding ExePath}" Foreground="Gray" />
+            <TextBlock Text="{Binding JsonPath}" Foreground="Gray" />
+        </StackPanel>
+        <DataGrid ItemsSource="{Binding EntriesView}"
+                  AutoGenerateColumns="False"
+                  CanUserAddRows="False"
+                  CanUserDeleteRows="False"
+                  CanUserReorderColumns="True"
+                  SelectionUnit="FullRow"
+                  GridLinesVisibility="Horizontal"
+                  Margin="8,0,8,0">
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="Offset" Binding="{Binding OffsetText}"
+                                    IsReadOnly="True" Width="90" />
+                <DataGridTextColumn Header="Размер" Binding="{Binding Length}"
+                                    IsReadOnly="True" Width="70" />
+                <DataGridCheckBoxColumn Header="Ссылка" Binding="{Binding Referenced}"
+                                        IsReadOnly="True" Width="60" />
+                <DataGridTextColumn Header="Оригинал" Binding="{Binding OriginalText}"
+                                    IsReadOnly="True" Width="*" />
+                <DataGridTextColumn Header="Перевод"
+                                    Binding="{Binding Text, UpdateSourceTrigger=PropertyChanged}"
+                                    Width="*" />
+            </DataGrid.Columns>
+        </DataGrid>
+    </DockPanel>
+</Window>

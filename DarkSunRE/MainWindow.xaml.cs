@@ -47,9 +47,59 @@ namespace DarkSunRE
             UpdateActiveGplDocument();
         }
 
-        private void FilesViewMenuItem_Click(object sender, RoutedEventArgs e)
+        private void ExeStringsMenuItem_Click(object sender, RoutedEventArgs e)
         {
-            if (filesAnchorable == null)
+            if (DataContext is not MainViewModel viewModel || viewModel.CurrentProject == null)
+            {
+                MessageBox.Show(this, "Сначала откройте проект.", "DSUN.EXE",
+                    MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+
+            string exePath = FindExecutable(viewModel.CurrentProject);
+            if (exePath == null)
+            {
+                MessageBox.Show(this,
+                    "DSUN.EXE не найден ни в папке модифицированной игры, ни в оригинальной.",
+                    "DSUN.EXE", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            var window = new ExeStringsWindow(
+                exePath,
+                viewModel.CurrentProject.JsonFolderPath,
+                viewModel.CurrentProject.TransliterationRules)
+            {
+                Owner = this
+            };
+            window.ShowDialog();
+        }
+
+        private static string FindExecutable(Project project)
+        {
+            string modified = string.IsNullOrWhiteSpace(project.ModifiedGamePath)
+                ? null
+                : Path.Combine(project.ModifiedGamePath, "DSUN.EXE");
+            if (modified != null && File.Exists(modified))
+                return modified;
+
+            string original = string.IsNullOrWhiteSpace(project.OriginalGamePath)
+                ? null
+                : Path.Combine(project.OriginalGamePath, "DSUN.EXE");
+            if (original == null || !File.Exists(original))
+                return null;
+
+            // Never patch the untouched original game folder: copy the
+            // executable into the modified folder first and edit that copy.
+            if (modified == null)
+                return original;
+
+            File.Copy(original, modified, overwrite: true);
+            return modified;
+        }
+
+        private void FilesViewMenuItem_Click(object sender, RoutedEventArgs e)
+        {            if (filesAnchorable == null)
                 return;
 
             if (filesAnchorable.IsVisible)

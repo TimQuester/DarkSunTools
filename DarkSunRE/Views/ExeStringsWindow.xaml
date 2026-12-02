@@ -13,10 +13,6 @@
                 <CheckBox Content="Только со ссылками"
                           IsChecked="{Binding ReferencedOnly}"
                           VerticalAlignment="Center" Margin="12,0" />
-                <CheckBox Content="Применять патч на +"
-                          IsChecked="{Binding ApplyPlusPatch}"
-                          VerticalAlignment="Center" Margin="0,0,12,0"
-                          ToolTip="Патч 0x497D5: '+' заменяется на '&amp;' (глиф '&amp;' перерисован в '+')" />
                 <Button Content="Экспорт JSON"
                         Command="{Binding ExportJsonCommand}"
                         Padding="12,4" />

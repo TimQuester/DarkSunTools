@@ -99,28 +99,47 @@ namespace DarkSunRE.Services
 
         /// <summary>
         /// Applies translations from a JSON produced by <see cref="ExportJson"/>.
-        /// Records are matched by offset and length, so a JSON for another
-        /// executable revision cannot overwrite unrelated bytes.
+        /// Records are matched by offset; records for strings the scanner does
+        /// not see (for example ordinary single-character literals kept in the
+        /// file on purpose) are added to the list so the editor saves them too.
         /// </summary>
-        public static int ImportJson(string jsonPath, IEnumerable<ExeStringEntry> entries)
+        public static int ImportJson(string jsonPath, IList<ExeStringEntry> entries)
         {
             using var stream = new FileStream(jsonPath, FileMode.Open, FileAccess.Read);
             ExeStringsExport? import = JsonSerializer.Deserialize<ExeStringsExport>(stream);
             if (import?.Strings == null || import.Strings.Count == 0)
                 return 0;
 
-            var byOffset = (entries ?? Enumerable.Empty<ExeStringEntry>())
+            var byOffset = (entries ?? new List<ExeStringEntry>())
                 .GroupBy(entry => entry.Offset)
                 .ToDictionary(group => group.Key, group => group.First());
 
             int applied = 0;
             foreach (ExeStringEntryExport? item in import.Strings)
             {
-                if (item == null || !byOffset.TryGetValue(item.Offset, out ExeStringEntry? entry))
+                if (item == null || item.Length < 1)
                     continue;
 
+                if (!byOffset.TryGetValue(item.Offset, out ExeStringEntry? entry))
+                {
+                    // The JSON may deliberately contain a string that the
+                    // scanner skips (e.g. a one-character literal); add it so
+                    // it is written on save.
+                    entry = new ExeStringEntry
+                    {
+                        Offset = item.Offset,
+                        Length = item.Length,
+                        OriginalText = item.OriginalText ?? string.Empty
+                    };
+                    entry.Initialize(item.TranslatedText ?? string.Empty);
+                    entries.Add(entry);
+                    byOffset[item.Offset] = entry;
+                    applied++;
+                    continue;
+                }
+
                 bool changed = false;
-                if (item.Length >= 1 && entry.Length != item.Length)
+                if (entry.Length != item.Length)
                 {
                     // The JSON records the slot length as exported from the
                     // reference executable; use it so the save reproduces the
@@ -145,18 +164,6 @@ namespace DarkSunRE.Services
 
             return applied;
         }
-
-        /// <summary>
-        /// Two byte fixes that live outside the string table. They are applied
-        /// after all strings have been written (see EXE_PATCH_SPEC.md). The
-        /// "+" patch is optional: the editor exposes it as a checkbox because
-        /// it depends on the redrawn "&amp;" glyph in the font.
-        /// </summary>
-        private static readonly (int Offset, byte OldValue, byte NewValue, string Comment, bool OptionalPlusPatch)[] FixedPatches =
-        {
-            (0x497D3, 0x44, 0x65, "0x497D3: одиночная 'D' -> 'e'", false),
-            (0x497D5, 0x2B, 0x26, "0x497D5: одиночный '+' -> '&'", true)
-        };
 
         /// <summary>
         /// Loads the strings and decodes them for editing (game charset ->
@@ -206,14 +213,14 @@ namespace DarkSunRE.Services
         }
 
         /// <summary>
-        /// Applies <c>DSUN_texts.json</c> to the executable and then the two
-        /// fixed byte patches. The JSON is the source of truth for the text.
+        /// Applies <c>DSUN_texts.json</c> to the executable. The JSON is the
+        /// source of truth for the text, including the two single-character
+        /// records that used to be fixed byte patches.
         /// </summary>
         public static ExeSaveResult ApplyJson(
             string exePath,
             string jsonPath,
-            IEnumerable<GplTransliterationRule>? rules,
-            bool applyPlusPatch = true)
+            IEnumerable<GplTransliterationRule>? rules)
         {
             ExeStringsExport? import;
             using (var stream = new FileStream(jsonPath, FileMode.Open, FileAccess.Read))
@@ -247,19 +254,18 @@ namespace DarkSunRE.Services
                 entries.Add(entry);
             }
 
-            return Save(exePath, entries, rules, applyPlusPatch);
+            return Save(exePath, entries, rules);
         }
 
         /// <summary>
         /// Writes every string (not only the edited ones) padded with spaces to
-        /// <c>Length - 1</c> bytes and terminated with NUL, then applies the two
-        /// fixed byte patches. The file is never resized; edits are idempotent.
+        /// <c>Length - 1</c> bytes and terminated with NUL. The file is never
+        /// resized; edits are idempotent.
         /// </summary>
         public static ExeSaveResult Save(
             string exePath,
             IEnumerable<ExeStringEntry> entries,
-            IEnumerable<GplTransliterationRule>? rules,
-            bool applyPlusPatch = true)
+            IEnumerable<GplTransliterationRule>? rules)
         {
             var list = (entries ?? Enumerable.Empty<ExeStringEntry>()).ToList();
             byte[] bytes = File.ReadAllBytes(exePath);
@@ -330,40 +336,13 @@ namespace DarkSunRE.Services
                 stringsChanged++;
             }
 
-            int patchesChanged = 0;
-            foreach (var patch in FixedPatches)
-            {
-                if (patch.OptionalPlusPatch && !applyPlusPatch)
-                    continue;
-
-                if (patch.Offset < 0 || patch.Offset >= bytes.Length)
-                {
-                    throw new InvalidOperationException(
-                        $"Патч {patch.Comment}: адрес 0x{patch.Offset:X} вне файла.");
-                }
-
-                byte current = bytes[patch.Offset];
-                if (current == patch.NewValue)
-                    continue;
-                if (current != patch.OldValue)
-                {
-                    throw new InvalidOperationException(
-                        $"Патч {patch.Comment}: ожидалось 0x{patch.OldValue:X2} или 0x{patch.NewValue:X2}, " +
-                        $"а по адресу 0x{patch.Offset:X} лежит 0x{current:X2}.");
-                }
-
-                bytes[patch.Offset] = patch.NewValue;
-                patchesChanged++;
-            }
-
             var result = new ExeSaveResult
             {
                 StringsChanged = stringsChanged,
-                StringsTotal = list.Count,
-                PatchesChanged = patchesChanged
+                StringsTotal = list.Count
             };
 
-            if (stringsChanged == 0 && patchesChanged == 0)
+            if (stringsChanged == 0)
                 return result;
 
             string backupPath = exePath + ".bak";

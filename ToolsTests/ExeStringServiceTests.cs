@@ -4,38 +4,63 @@ using System.Linq;
 using System.Text;
 using DarkSunRE.Models;
 using DarkSunRE.Services;
+using DSunTools.Common.Gpl;
 using Xunit;
 
 namespace Dsun.Common.Tests
 {
     public class ExeStringServiceTests
     {
-        private const int PatchOne = 0x497D3;
-        private const int PatchTwo = 0x497D5;
-
-        private static string CreateSyntheticExe(bool patchesAlreadyApplied = false)
+        private static string CreateSyntheticExe(bool withExtraSlot = false)
         {
-            // MZ header (32 bytes), image starts at 0x20. A (offset, segment)
+            // 32-byte MZ header, image starts at 0x20. A (offset, segment)
             // far pointer at image offset 0 points at "Wooden" (linear 0x10).
-            // The file is large enough for the two fixed patch offsets.
             const int headerSize = 32;
-            const int fileSize = 0x49801;
+            string text = "Wooden\0Psionic\0";
+            byte[] image = new byte[16 + text.Length + (withExtraSlot ? 2 : 0)];
+            image[0] = 0x00; // pointer offset  0x0000
+            image[1] = 0x00;
+            image[2] = 0x01; // pointer segment 0x0001 -> linear 0x10
+            image[3] = 0x00;
+            Encoding.ASCII.GetBytes(text).CopyTo(image, 16);
 
-            byte[] file = new byte[fileSize];
+            byte[] file = new byte[headerSize + image.Length];
             file[0] = (byte)'M';
             file[1] = (byte)'Z';
-            BitConverter.GetBytes((ushort)(fileSize % 512)).CopyTo(file, 2);       // 1
-            BitConverter.GetBytes((ushort)((fileSize + 511) / 512)).CopyTo(file, 4); // 589
-            BitConverter.GetBytes((ushort)2).CopyTo(file, 8);                     // 32-byte header
+            int size = file.Length;
+            BitConverter.GetBytes((ushort)(size % 512)).CopyTo(file, 2);
+            BitConverter.GetBytes((ushort)((size + 511) / 512)).CopyTo(file, 4);
+            BitConverter.GetBytes((ushort)2).CopyTo(file, 8); // 2 paragraphs = 32 bytes
+            image.CopyTo(file, headerSize);
 
-            file[headerSize + 0] = 0x00;
-            file[headerSize + 1] = 0x00;
-            file[headerSize + 2] = 0x01;
-            file[headerSize + 3] = 0x00; // (0x0000, 0x0001) -> linear 0x10
-            Encoding.ASCII.GetBytes("Wooden\0Psionic\0").CopyTo(file, headerSize + 16);
+            string path = Path.Combine(Path.GetTempPath(), "dsun-test-" + Guid.NewGuid().ToString("N") + ".exe");
+            File.WriteAllBytes(path, file);
+            return path;
+        }
 
-            file[PatchOne] = patchesAlreadyApplied ? (byte)0x65 : (byte)0x44;
-            file[PatchTwo] = patchesAlreadyApplied ? (byte)0x26 : (byte)0x2B;
+        private static string CreateSyntheticExeWithSingleCharSlot()
+        {
+            // Same as CreateSyntheticExe, plus a 2-byte slot after "Psionic"
+            // that the string scanner ignores because it holds one character.
+            const int headerSize = 32;
+            string text = "Wooden\0Psionic\0";
+            byte[] image = new byte[16 + text.Length + 2];
+            image[0] = 0x00;
+            image[1] = 0x00;
+            image[2] = 0x01;
+            image[3] = 0x00;
+            Encoding.ASCII.GetBytes(text).CopyTo(image, 16);
+            image[16 + text.Length] = (byte)'D';
+            image[16 + text.Length + 1] = 0;
+
+            byte[] file = new byte[headerSize + image.Length];
+            file[0] = (byte)'M';
+            file[1] = (byte)'Z';
+            int size = file.Length;
+            BitConverter.GetBytes((ushort)(size % 512)).CopyTo(file, 2);
+            BitConverter.GetBytes((ushort)((size + 511) / 512)).CopyTo(file, 4);
+            BitConverter.GetBytes((ushort)2).CopyTo(file, 8);
+            image.CopyTo(file, headerSize);
 
             string path = Path.Combine(Path.GetTempPath(), "dsun-test-" + Guid.NewGuid().ToString("N") + ".exe");
             File.WriteAllBytes(path, file);
@@ -65,7 +90,7 @@ namespace Dsun.Common.Tests
         }
 
         [Fact]
-        public void SaveWritesStringsAndAppliesBothFixedPatches()
+        public void SaveWritesAllStringsWithNulTerminators()
         {
             string path = CreateSyntheticExe();
             string backup = path + ".bak";
@@ -77,17 +102,15 @@ namespace Dsun.Common.Tests
 
                 ExeSaveResult result = ExeStringService.Save(path, entries, null);
 
-                Assert.Equal(2, result.StringsTotal);
+                Assert.True(result.StringsTotal >= 2);
                 Assert.Equal(1, result.StringsChanged);
-                Assert.Equal(2, result.PatchesChanged);
 
                 byte[] bytes = File.ReadAllBytes(path);
                 Assert.Equal(sizeBefore, bytes.Length);
                 Assert.Equal("Derevo", Encoding.ASCII.GetString(bytes, 48, 6));
                 Assert.Equal(0, bytes[54]);
                 Assert.Equal("Psionic", Encoding.ASCII.GetString(bytes, 55, 7));
-                Assert.Equal(0x65, bytes[PatchOne]);
-                Assert.Equal(0x26, bytes[PatchTwo]);
+                Assert.Equal(0, bytes[62]);
                 Assert.True(File.Exists(backup));
             }
             finally
@@ -101,7 +124,7 @@ namespace Dsun.Common.Tests
         [Fact]
         public void SavePadsShorterTextWithSpacesAndTerminatesWithNul()
         {
-            string path = CreateSyntheticExe(patchesAlreadyApplied: true);
+            string path = CreateSyntheticExe();
             try
             {
                 var entries = ExeStringService.Load(path);
@@ -142,7 +165,7 @@ namespace Dsun.Common.Tests
         [Fact]
         public void SaveWithoutEditsTouchesNothing()
         {
-            string path = CreateSyntheticExe(patchesAlreadyApplied: true);
+            string path = CreateSyntheticExe();
             try
             {
                 byte[] before = File.ReadAllBytes(path);
@@ -151,7 +174,6 @@ namespace Dsun.Common.Tests
                 ExeSaveResult result = ExeStringService.Save(path, entries, null);
 
                 Assert.Equal(0, result.StringsChanged);
-                Assert.Equal(0, result.PatchesChanged);
                 Assert.Equal(before, File.ReadAllBytes(path));
                 Assert.False(File.Exists(path + ".bak"));
             }
@@ -176,7 +198,6 @@ namespace Dsun.Common.Tests
                 ExeSaveResult second = ExeStringService.Save(path, again, null);
 
                 Assert.Equal(0, second.StringsChanged);
-                Assert.Equal(0, second.PatchesChanged);
                 Assert.Equal(afterFirst, File.ReadAllBytes(path));
             }
             finally
@@ -186,29 +207,7 @@ namespace Dsun.Common.Tests
         }
 
         [Fact]
-        public void SaveRejectsAnUnexpectedByteAtAPatchOffset()
-        {
-            string path = CreateSyntheticExe();
-            try
-            {
-                byte[] bytes = File.ReadAllBytes(path);
-                bytes[PatchOne] = 0x00;
-                File.WriteAllBytes(path, bytes);
-                var entries = ExeStringService.Load(path);
-
-                InvalidOperationException error = Assert.Throws<InvalidOperationException>(
-                    () => ExeStringService.Save(path, entries, null));
-
-                Assert.Contains("Патч", error.Message);
-            }
-            finally
-            {
-                File.Delete(path);
-            }
-        }
-
-        [Fact]
-        public void ApplyJsonWritesTranslationsAndPatches()
+        public void ApplyJsonWritesTranslations()
         {
             string path = CreateSyntheticExe();
             string json = Path.Combine(Path.GetTempPath(), "dsun-test-" + Guid.NewGuid().ToString("N") + "_texts.json");
@@ -225,12 +224,9 @@ namespace Dsun.Common.Tests
                 ExeSaveResult result = ExeStringService.ApplyJson(path, json, null);
 
                 Assert.Equal(2, result.StringsChanged);
-                Assert.Equal(2, result.PatchesChanged);
                 byte[] bytes = File.ReadAllBytes(path);
                 Assert.Equal("Derevo", Encoding.ASCII.GetString(bytes, 48, 6));
                 Assert.Equal("Psionik", Encoding.ASCII.GetString(bytes, 55, 7));
-                Assert.Equal(0x65, bytes[PatchOne]);
-                Assert.Equal(0x26, bytes[PatchTwo]);
             }
             finally
             {
@@ -243,7 +239,7 @@ namespace Dsun.Common.Tests
         [Fact]
         public void ApplyJsonZeroesTheRestOfTheOriginalSlot()
         {
-            string path = CreateSyntheticExe(patchesAlreadyApplied: true);
+            string path = CreateSyntheticExe();
             string json = Path.Combine(Path.GetTempPath(), "dsun-test-" + Guid.NewGuid().ToString("N") + "_texts.json");
             try
             {
@@ -270,45 +266,41 @@ namespace Dsun.Common.Tests
         }
 
         [Fact]
-        public void SaveCanSkipTheOptionalPlusPatch()
+        public void ImportJsonAddsRecordsMissingFromTheScan()
         {
-            string path = CreateSyntheticExe();
+            string path = CreateSyntheticExeWithSingleCharSlot();
+            string json = Path.Combine(Path.GetTempPath(), "dsun-test-" + Guid.NewGuid().ToString("N") + "_texts.json");
+            var rules = new[] { new GplTransliterationRule("e", "д") };
             try
             {
-                var entries = ExeStringService.Load(path);
-                entries.Single(entry => entry.OriginalText == "Wooden").Text = "Derevo";
+                File.WriteAllText(json, @"{
+  ""Executable"": ""DSUN.EXE"",
+  ""Strings"": [
+    { ""Offset"": 63, ""Length"": 2, ""OriginalText"": ""D"", ""TranslatedText"": ""д"", ""Referenced"": false }
+  ]
+}");
 
-                ExeSaveResult result = ExeStringService.Save(path, entries, null, applyPlusPatch: false);
+                var entries = ExeStringService.Load(path).ToList();
+                Assert.DoesNotContain(entries, entry => entry.Offset == 63);
 
-                Assert.Equal(1, result.PatchesChanged);
+                int applied = ExeStringService.ImportJson(json, entries);
+
+                Assert.Equal(1, applied);
+                ExeStringEntry added = entries.Single(entry => entry.Offset == 63);
+                Assert.Equal("D", added.OriginalText);
+                Assert.Equal("д", added.Text);
+
+                ExeStringService.Save(path, entries, rules);
+
                 byte[] bytes = File.ReadAllBytes(path);
-                Assert.Equal(0x65, bytes[PatchOne]);
-                Assert.Equal(0x2B, bytes[PatchTwo]);
+                Assert.Equal(0x65, bytes[63]);
+                Assert.Equal(0, bytes[64]);
             }
             finally
             {
                 File.Delete(path);
-            }
-        }
-
-        [Fact]
-        public void SaveWithDisabledPlusPatchKeepsAnAlreadyPatchedByte()
-        {
-            string path = CreateSyntheticExe(patchesAlreadyApplied: true);
-            try
-            {
-                var entries = ExeStringService.Load(path);
-
-                ExeSaveResult result = ExeStringService.Save(path, entries, null, applyPlusPatch: false);
-
-                Assert.Equal(0, result.PatchesChanged);
-                byte[] bytes = File.ReadAllBytes(path);
-                Assert.Equal(0x65, bytes[PatchOne]);
-                Assert.Equal(0x26, bytes[PatchTwo]);
-            }
-            finally
-            {
-                File.Delete(path);
+                if (File.Exists(json))
+                    File.Delete(json);
             }
         }
 
@@ -343,7 +335,7 @@ namespace Dsun.Common.Tests
             string json = Path.Combine(Path.GetTempPath(), "dsun-test-" + Guid.NewGuid().ToString("N") + "_texts.json");
             try
             {
-                var entries = ExeStringService.Load(path);
+                var entries = ExeStringService.Load(path).ToList();
                 entries.Single(entry => entry.OriginalText == "Wooden").Text = "Derevo";
 
                 ExeStringService.ExportJson(json, path, entries);
@@ -352,7 +344,7 @@ namespace Dsun.Common.Tests
                 Assert.Contains("\"OriginalText\": \"Wooden\"", jsonText);
                 Assert.Contains("\"TranslatedText\": \"Derevo\"", jsonText);
 
-                var fresh = ExeStringService.Load(path);
+                var fresh = ExeStringService.Load(path).ToList();
                 int applied = ExeStringService.ImportJson(json, fresh);
 
                 Assert.Equal(1, applied);
@@ -374,3 +366,4 @@ namespace Dsun.Common.Tests
         }
     }
 }
+

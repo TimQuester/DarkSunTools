@@ -22,7 +22,6 @@ namespace DarkSunRE.ViewModels
         private readonly List<GplTransliterationRule> _rules;
         private string _searchText = string.Empty;
         private bool _referencedOnly;
-        private bool _applyPlusPatch = true;
         private string _status = string.Empty;
 
         public ExeStringsViewModel(
@@ -99,23 +98,6 @@ namespace DarkSunRE.ViewModels
             }
         }
 
-        /// <summary>
-        /// Apply the optional "+" patch (0x497D5: '+' -> '&amp;'). It pairs with
-        /// the redrawn '&amp;' glyph in the font, so the translator may want to
-        /// turn it off while the font is not updated.
-        /// </summary>
-        public bool ApplyPlusPatch
-        {
-            get => _applyPlusPatch;
-            set
-            {
-                if (_applyPlusPatch == value)
-                    return;
-                _applyPlusPatch = value;
-                OnPropertyChanged();
-            }
-        }
-
         private bool FilterEntry(object item)
         {
             if (item is not ExeStringEntry entry)
@@ -173,13 +155,13 @@ namespace DarkSunRE.ViewModels
         {
             try
             {
-                ExeSaveResult result = ExeStringService.Save(_exePath, _all, _rules, _applyPlusPatch);
+                ExeSaveResult result = ExeStringService.Save(_exePath, _all, _rules);
                 foreach (ExeStringEntry entry in _all)
                     entry.Initialize(entry.Text);
-                Status = result.StringsChanged == 0 && result.PatchesChanged == 0
-                    ? (_applyPlusPatch ? "Изменений нет." : "Изменений нет (патч «+» отключён).")
-                    : $"Записано строк: {result.StringsTotal} (изменено {result.StringsChanged}), " +
-                      $"байтовых патчей: {result.PatchesChanged}. Резервная копия: {_exePath}.bak";
+                Status = result.StringsChanged == 0
+                    ? "Изменений нет."
+                    : $"Записано строк: {result.StringsTotal} (изменено {result.StringsChanged}). " +
+                      $"Резервная копия: {_exePath}.bak";
             }
             catch (Exception ex)
             {

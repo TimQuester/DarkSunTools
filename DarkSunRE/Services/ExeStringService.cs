@@ -171,6 +171,39 @@ namespace DarkSunRE.Services
         }
 
         /// <summary>
+        /// Loads the strings for editing and takes the "original" column from
+        /// the untouched executable (<paramref name="originalExePath"/>), so
+        /// the editor shows the real source text instead of the translation
+        /// stored in the working file.
+        /// </summary>
+        public static IReadOnlyList<ExeStringEntry> LoadForEditing(
+            string exePath,
+            string originalExePath,
+            IEnumerable<GplTransliterationRule>? rules)
+        {
+            var entries = LoadForEditing(exePath, rules).ToList();
+            if (string.IsNullOrWhiteSpace(originalExePath) || !File.Exists(originalExePath))
+                return entries;
+            if (string.Equals(
+                    Path.GetFullPath(exePath),
+                    Path.GetFullPath(originalExePath),
+                    StringComparison.OrdinalIgnoreCase))
+                return entries;
+
+            var originalTexts = Load(originalExePath)
+                .GroupBy(entry => entry.Offset)
+                .ToDictionary(group => group.Key, group => group.First().OriginalText);
+
+            foreach (ExeStringEntry entry in entries)
+            {
+                if (originalTexts.TryGetValue(entry.Offset, out string? text))
+                    entry.OriginalText = text;
+            }
+
+            return entries;
+        }
+
+        /// <summary>
         /// Applies <c>DSUN_texts.json</c> to the executable and then the two
         /// fixed byte patches. The JSON is the source of truth for the text.
         /// </summary>

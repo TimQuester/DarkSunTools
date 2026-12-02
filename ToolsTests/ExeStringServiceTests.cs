@@ -270,6 +270,30 @@ namespace Dsun.Common.Tests
         }
 
         [Fact]
+        public void LoadForEditingTakesOriginalTextFromTheOriginalExecutable()
+        {
+            string working = CreateSyntheticExe();
+            string original = CreateSyntheticExe();
+            try
+            {
+                byte[] bytes = File.ReadAllBytes(working);
+                Encoding.ASCII.GetBytes("Derevo").CopyTo(bytes, 48);
+                File.WriteAllBytes(working, bytes);
+
+                var entries = ExeStringService.LoadForEditing(working, original, null);
+                ExeStringEntry wooden = entries.Single(entry => entry.Offset == 48);
+
+                Assert.Equal("Wooden", wooden.OriginalText);
+                Assert.Equal("Derevo", wooden.Text);
+            }
+            finally
+            {
+                File.Delete(working);
+                File.Delete(original);
+            }
+        }
+
+        [Fact]
         public void JsonExportImportRoundTripsTranslations()
         {
             string path = CreateSyntheticExe();

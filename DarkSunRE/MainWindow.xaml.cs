@@ -65,8 +65,15 @@ namespace DarkSunRE
                 return;
             }
 
+            string originalExePath = string.IsNullOrWhiteSpace(viewModel.CurrentProject.OriginalGamePath)
+                ? null
+                : Path.Combine(viewModel.CurrentProject.OriginalGamePath, "DSUN.EXE");
+            if (originalExePath != null && !File.Exists(originalExePath))
+                originalExePath = null;
+
             var window = new ExeStringsWindow(
                 exePath,
+                originalExePath,
                 viewModel.CurrentProject.JsonFolderPath,
                 viewModel.CurrentProject.TransliterationRules)
             {

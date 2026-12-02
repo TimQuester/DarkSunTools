@@ -24,7 +24,11 @@ namespace DarkSunRE.ViewModels
         private bool _referencedOnly;
         private string _status = string.Empty;
 
-        public ExeStringsViewModel(string exePath, string jsonFolderPath, IEnumerable<TransliterationRule>? rules)
+        public ExeStringsViewModel(
+            string exePath,
+            string originalExePath,
+            string jsonFolderPath,
+            IEnumerable<TransliterationRule>? rules)
         {
             _exePath = exePath ?? throw new ArgumentNullException(nameof(exePath));
             _jsonFolderPath = jsonFolderPath;
@@ -33,9 +37,7 @@ namespace DarkSunRE.ViewModels
                 .Select(rule => new GplTransliterationRule(rule.From ?? string.Empty, rule.To ?? string.Empty))
                 .ToList() ?? new List<GplTransliterationRule>();
 
-            _all = ExeStringService.Load(exePath).ToList();
-            foreach (ExeStringEntry entry in _all)
-                entry.Initialize(Decode(entry.OriginalText));
+            _all = ExeStringService.LoadForEditing(exePath, originalExePath, _rules).ToList();
 
             EntriesView = CollectionViewSource.GetDefaultView(_all);
             EntriesView.Filter = FilterEntry;
@@ -166,8 +168,6 @@ namespace DarkSunRE.ViewModels
                 Status = ex.Message;
             }
         }
-
-        private string Decode(string text) => GplTransliteration.DecodeToDisplay(text, _rules);
 
         public event PropertyChangedEventHandler PropertyChanged;
 

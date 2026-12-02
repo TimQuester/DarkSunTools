@@ -11,6 +11,7 @@ namespace DarkSunRE.Models
     /// </summary>
     public class ExeStringEntry : INotifyPropertyChanged
     {
+        private string _originalText = string.Empty;
         private int _length;
         private string _text;
 
@@ -29,8 +30,22 @@ namespace DarkSunRE.Models
             }
         }
 
-        /// <summary>Text exactly as stored in the EXE (game charset).</summary>
-        public string OriginalText { get; init; } = string.Empty;
+        /// <summary>
+        /// Text exactly as stored in the original (untranslated) executable.
+        /// The editor shows it from <c>OriginalGamePath</c>, not from the
+        /// translated file being edited.
+        /// </summary>
+        public string OriginalText
+        {
+            get => _originalText;
+            set
+            {
+                if (_originalText == value)
+                    return;
+                _originalText = value ?? string.Empty;
+                OnPropertyChanged();
+            }
+        }
 
         /// <summary>Display text the editor started with; used to detect edits.</summary>
         public string InitialText { get; private set; } = string.Empty;

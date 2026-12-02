@@ -270,6 +270,49 @@ namespace Dsun.Common.Tests
         }
 
         [Fact]
+        public void SaveCanSkipTheOptionalPlusPatch()
+        {
+            string path = CreateSyntheticExe();
+            try
+            {
+                var entries = ExeStringService.Load(path);
+                entries.Single(entry => entry.OriginalText == "Wooden").Text = "Derevo";
+
+                ExeSaveResult result = ExeStringService.Save(path, entries, null, applyPlusPatch: false);
+
+                Assert.Equal(1, result.PatchesChanged);
+                byte[] bytes = File.ReadAllBytes(path);
+                Assert.Equal(0x65, bytes[PatchOne]);
+                Assert.Equal(0x2B, bytes[PatchTwo]);
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
+
+        [Fact]
+        public void SaveWithDisabledPlusPatchKeepsAnAlreadyPatchedByte()
+        {
+            string path = CreateSyntheticExe(patchesAlreadyApplied: true);
+            try
+            {
+                var entries = ExeStringService.Load(path);
+
+                ExeSaveResult result = ExeStringService.Save(path, entries, null, applyPlusPatch: false);
+
+                Assert.Equal(0, result.PatchesChanged);
+                byte[] bytes = File.ReadAllBytes(path);
+                Assert.Equal(0x65, bytes[PatchOne]);
+                Assert.Equal(0x26, bytes[PatchTwo]);
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
+
+        [Fact]
         public void LoadForEditingTakesOriginalTextFromTheOriginalExecutable()
         {
             string working = CreateSyntheticExe();

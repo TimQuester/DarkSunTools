@@ -5,25 +5,30 @@
         Height="720" Width="1040"
         WindowStartupLocation="CenterOwner">
     <DockPanel>
-        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="8">
-            <TextBlock Text="Поиск:" VerticalAlignment="Center" />
-            <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
-                     Width="240" Margin="4,0" VerticalContentAlignment="Center" />
-            <CheckBox Content="Только со ссылками"
-                      IsChecked="{Binding ReferencedOnly}"
-                      VerticalAlignment="Center" Margin="12,0" />
-            <Button Content="Экспорт JSON"
-                    Command="{Binding ExportJsonCommand}"
-                    Padding="12,4" Margin="12,0,0,0" />
-            <Button Content="Импорт JSON"
-                    Command="{Binding ImportJsonCommand}"
-                    Padding="12,4" Margin="4,0,0,0" />
-            <Button Content="Сохранить"
-                    Command="{Binding SaveCommand}"
-                    Padding="12,4" Margin="4,0,0,0" />
-            <TextBlock Text="{Binding Status}" Margin="12,0"
-                       VerticalAlignment="Center" Foreground="Firebrick"
-                       TextTrimming="CharacterEllipsis" MaxWidth="420" />
+        <StackPanel DockPanel.Dock="Top" Margin="8">
+            <StackPanel Orientation="Horizontal">
+                <TextBlock Text="Поиск:" VerticalAlignment="Center" />
+                <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
+                         Width="240" Margin="4,0" VerticalContentAlignment="Center" />
+                <CheckBox Content="Только со ссылками"
+                          IsChecked="{Binding ReferencedOnly}"
+                          VerticalAlignment="Center" Margin="12,0" />
+                <CheckBox Content="Применять патч на +"
+                          IsChecked="{Binding ApplyPlusPatch}"
+                          VerticalAlignment="Center" Margin="0,0,12,0"
+                          ToolTip="Патч 0x497D5: '+' заменяется на '&amp;' (глиф '&amp;' перерисован в '+')" />
+                <Button Content="Экспорт JSON"
+                        Command="{Binding ExportJsonCommand}"
+                        Padding="12,4" />
+                <Button Content="Импорт JSON"
+                        Command="{Binding ImportJsonCommand}"
+                        Padding="12,4" Margin="4,0,0,0" />
+                <Button Content="Сохранить"
+                        Command="{Binding SaveCommand}"
+                        Padding="12,4" Margin="4,0,0,0" />
+            </StackPanel>
+            <TextBlock Text="{Binding Status}" Margin="0,6,0,0"
+                       Foreground="Firebrick" TextWrapping="Wrap" />
         </StackPanel>
         <StackPanel DockPanel.Dock="Bottom" Margin="8,4">
             <TextBlock Text="{Binding ExePath}" Foreground="Gray" />

@@ -148,12 +148,14 @@ namespace DarkSunRE.Services
 
         /// <summary>
         /// Two byte fixes that live outside the string table. They are applied
-        /// after all strings have been written (see EXE_PATCH_SPEC.md).
+        /// after all strings have been written (see EXE_PATCH_SPEC.md). The
+        /// "+" patch is optional: the editor exposes it as a checkbox because
+        /// it depends on the redrawn "&amp;" glyph in the font.
         /// </summary>
-        private static readonly (int Offset, byte OldValue, byte NewValue, string Comment)[] FixedPatches =
+        private static readonly (int Offset, byte OldValue, byte NewValue, string Comment, bool OptionalPlusPatch)[] FixedPatches =
         {
-            (0x497D3, 0x44, 0x65, "0x497D3: одиночная 'D' -> 'e'"),
-            (0x497D5, 0x2B, 0x26, "0x497D5: одиночный '+' -> '&'")
+            (0x497D3, 0x44, 0x65, "0x497D3: одиночная 'D' -> 'e'", false),
+            (0x497D5, 0x2B, 0x26, "0x497D5: одиночный '+' -> '&'", true)
         };
 
         /// <summary>
@@ -210,7 +212,8 @@ namespace DarkSunRE.Services
         public static ExeSaveResult ApplyJson(
             string exePath,
             string jsonPath,
-            IEnumerable<GplTransliterationRule>? rules)
+            IEnumerable<GplTransliterationRule>? rules,
+            bool applyPlusPatch = true)
         {
             ExeStringsExport? import;
             using (var stream = new FileStream(jsonPath, FileMode.Open, FileAccess.Read))
@@ -244,7 +247,7 @@ namespace DarkSunRE.Services
                 entries.Add(entry);
             }
 
-            return Save(exePath, entries, rules);
+            return Save(exePath, entries, rules, applyPlusPatch);
         }
 
         /// <summary>
@@ -255,7 +258,8 @@ namespace DarkSunRE.Services
         public static ExeSaveResult Save(
             string exePath,
             IEnumerable<ExeStringEntry> entries,
-            IEnumerable<GplTransliterationRule>? rules)
+            IEnumerable<GplTransliterationRule>? rules,
+            bool applyPlusPatch = true)
         {
             var list = (entries ?? Enumerable.Empty<ExeStringEntry>()).ToList();
             byte[] bytes = File.ReadAllBytes(exePath);
@@ -329,6 +333,9 @@ namespace DarkSunRE.Services
             int patchesChanged = 0;
             foreach (var patch in FixedPatches)
             {
+                if (patch.OptionalPlusPatch && !applyPlusPatch)
+                    continue;
+
                 if (patch.Offset < 0 || patch.Offset >= bytes.Length)
                 {
                     throw new InvalidOperationException(

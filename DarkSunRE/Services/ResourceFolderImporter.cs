@@ -195,14 +195,33 @@ namespace DarkSunRE.Services
                 throw new InvalidDataException("Imported PNG frames have different dimensions.");
 
             var gff = GffFile.Create(file.Data);
-            bool bma = resource.Tag.Trim() == "CMAT" || file.Resources.Any(candidate =>
-                candidate.Tag == "BMA " || candidate.Tag == "ACF ");
+            string resourceTag = resource.Tag.Trim();
+            bool cinematic = file.Resources.Any(candidate =>
+                string.Equals(candidate.Tag?.Trim(), "BMA", StringComparison.Ordinal) ||
+                string.Equals(candidate.Tag?.Trim(), "ACF", StringComparison.Ordinal));
+            // BMP stills in CINE.GFF may use the BMA frame codec, but they are
+            // single-frame stills, not the BMA animation with the same numeric
+            // id. Only real BMA resources own an ACF timeline; consulting
+            // ACF-3 for BMP-3 incorrectly expects all of BMA-3's frames.
+            bool bma = resourceTag == "CMAT" ||
+                       resourceTag == "BMA" ||
+                       (resourceTag == "BMP" && cinematic);
 
-            Palette palette = FindPalette(file);
+            // CINE stills are shown with whatever palette the preceding ACF
+            // script left active, so PAL-1000/first PAL can be wrong (for
+            // example BMP-10 and BMP-11 use PAL-8). The exported PNG carries
+            // the colors that were visible in the editor; pick the PAL chunk
+            // that matches those colors best before remapping.
+            Palette palette = resourceTag == "BMP" && cinematic
+                ? FindBestPalette(file, gff, imported)
+                : null;
+            palette ??= FindPalette(file);
             // Cinematics switch palettes during playback (the ACF script holds
             // the palette timeline). Use the per-frame palettes when the ACF
             // provides them, otherwise fall back to the single PAL chunk.
-            IReadOnlyList<Palette> framePalettes = bma ? GetFramePalettes(file, gff, resource.Number) : null;
+            IReadOnlyList<Palette> framePalettes = resourceTag == "BMA"
+                ? GetFramePalettes(file, gff, resource.Number)
+                : null;
             if (palette == null && (framePalettes == null || framePalettes.Count == 0))
                 throw new InvalidDataException("No PAL palette is available for automatic image import.");
 
@@ -229,9 +248,11 @@ namespace DarkSunRE.Services
                 // layout, and it stores each container's byte size. Both have
                 // to be kept in sync with the re-encoded BMA stream, exactly
                 // like the animation editor does.
-                ResourceInfo acfResource = file.Resources.FirstOrDefault(candidate =>
-                    string.Equals(candidate.Tag?.Trim(), "ACF", StringComparison.Ordinal) &&
-                    candidate.Number == resource.Number);
+                ResourceInfo acfResource = resourceTag == "BMA"
+                    ? file.Resources.FirstOrDefault(candidate =>
+                        string.Equals(candidate.Tag?.Trim(), "ACF", StringComparison.Ordinal) &&
+                        candidate.Number == resource.Number)
+                    : null;
                 byte[] acfData = null;
                 if (acfResource != null)
                     acfData = acfResource.ModifiedData ?? gff.GetResourceData(acfResource.Tag, acfResource.Number);
@@ -352,6 +373,76 @@ namespace DarkSunRE.Services
             var gff = GffFile.Create(file.Data);
             byte[] data = gff.GetResourceData(paletteResource.Tag, paletteResource.Number);
             return data.Length == 768 ? Palette.FromPalData(data) : null;
+        }
+
+        /// <summary>
+        /// Pick the PAL chunk whose colors cover the imported still best. The
+        /// original palette of a cinematic still is not necessarily PAL-1 or
+        /// PAL-1000; the PNG palette records the colors that were actually
+        /// visible, so an exact-color vote is stable even when the user edited
+        /// the picture and introduced a few new colors.
+        /// </summary>
+        private static Palette FindBestPalette(
+            ResourceFile file,
+            GffFile gff,
+            IReadOnlyList<AnimationPngCodec.ImportedFrame> frames)
+        {
+            if (frames == null || frames.Count == 0)
+                return null;
+
+            var paletteResources = file.Resources
+                .Where(resource => string.Equals(resource.Tag?.Trim(), "PAL", StringComparison.Ordinal))
+                .ToList();
+            if (paletteResources.Count == 0)
+                return null;
+
+            var colorWeights = new Dictionary<int, int>();
+            foreach (AnimationPngCodec.ImportedFrame frame in frames)
+            {
+                for (int i = 0; i < frame.Pixels.Length; i++)
+                {
+                    int index = frame.Pixels[i];
+                    if (index >= frame.Palette.Count)
+                        continue;
+
+                    var color = frame.Palette[index];
+                    int key = (color.R << 16) | (color.G << 8) | color.B;
+                    colorWeights.TryGetValue(key, out int weight);
+                    colorWeights[key] = weight + 1;
+                }
+            }
+
+            Palette best = null;
+            long bestScore = -1;
+            foreach (ResourceInfo resource in paletteResources)
+            {
+                byte[] data = resource.ModifiedData ?? gff.GetResourceData(resource.Tag, resource.Number);
+                if (data == null || data.Length != 768)
+                    continue;
+
+                Palette candidate = Palette.FromPalData(data);
+                var candidateColors = new HashSet<int>();
+                for (int i = 0; i < 256; i++)
+                {
+                    var color = candidate.GetColor(i);
+                    candidateColors.Add((color.Red << 16) | (color.Green << 8) | color.Blue);
+                }
+
+                long score = 0;
+                foreach (var pair in colorWeights)
+                {
+                    if (candidateColors.Contains(pair.Key))
+                        score += pair.Value;
+                }
+
+                if (score > bestScore)
+                {
+                    bestScore = score;
+                    best = candidate;
+                }
+            }
+
+            return bestScore > 0 ? best : null;
         }
 
         private static bool ImportInterfaceJson(GffFile gff, ResourceInfo resource, string path)

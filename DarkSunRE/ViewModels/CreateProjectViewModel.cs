@@ -1,4 +1,4 @@
-﻿using DarkSunRE.Commands;
+using DarkSunRE.Commands;
 using DarkSunRE.Models;
 using DarkSunRE.Services;
 using System;
@@ -23,6 +23,7 @@ namespace DarkSunRE.ViewModels
         private string _modifiedGamePath;
         private string _jsonFolderPath;
         private string _autoJsonFolderPath;
+        private string _projectFolderPath;
 
         public event EventHandler<ProjectCreatedEventArgs>? ProjectCreated;
 
@@ -49,7 +50,7 @@ namespace DarkSunRE.ViewModels
             BrowseJsonFolderCommand = new RelayCommand(BrowseJsonFolder);
 
             ProjectName = "New project";
-            UpdateModifiedGamePath();
+            UpdateProjectFolder();
         }
 
         public ObservableCollection<GameDefinition> AvailableGames { get; }
@@ -61,7 +62,6 @@ namespace DarkSunRE.ViewModels
             {
                 _selectedGame = value;
                 OnPropertyChanged();
-                UpdateDefaultPaths();
             }
         }
 
@@ -72,7 +72,7 @@ namespace DarkSunRE.ViewModels
             {
                 _projectName = value;
                 OnPropertyChanged();
-                UpdateDefaultPaths();
+                UpdateProjectFolder();
             }
         }
 
@@ -108,6 +108,20 @@ namespace DarkSunRE.ViewModels
             }
         }
 
+        /// <summary>
+        /// Fixed project location: Documents\DarkSunRE\Projects\%ProjectName%.
+        /// It is independent of the user-selected modified game folder.
+        /// </summary>
+        public string ProjectFolderPath
+        {
+            get => _projectFolderPath;
+            private set
+            {
+                _projectFolderPath = value;
+                OnPropertyChanged();
+            }
+        }
+
         public ICommand CreateCommand { get; }
         public ICommand CancelCommand { get; }
         public ICommand BrowseOriginalGameCommand { get; }
@@ -125,11 +139,7 @@ namespace DarkSunRE.ViewModels
         {
             var path = _uiService.ShowFolderDialog("Select modified game folder");
             if (!string.IsNullOrEmpty(path))
-            {
                 ModifiedGamePath = path;
-                if (string.IsNullOrEmpty(JsonFolderPath))
-                    JsonFolderPath = Path.Combine(ModifiedGamePath, "json");
-            }
         }
 
         private void BrowseJsonFolder()
@@ -139,18 +149,14 @@ namespace DarkSunRE.ViewModels
                 JsonFolderPath = path;
         }
 
-        private void UpdateDefaultPaths()
+        private void UpdateProjectFolder()
         {
-            if (string.IsNullOrEmpty(ProjectName) || SelectedGame == null)
+            if (string.IsNullOrEmpty(ProjectName))
                 return;
 
-            ModifiedGamePath = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-                "DarkSunRE",
-                "Projects",
-                ProjectName);
+            ProjectFolderPath = ProjectStorage.GetProjectFolder(ProjectName);
 
-            var newAutoJson = Path.Combine(ModifiedGamePath, "json");
+            string newAutoJson = ProjectStorage.GetJsonFolder(ProjectName);
             if (string.IsNullOrEmpty(JsonFolderPath) ||
                 string.Equals(JsonFolderPath, _autoJsonFolderPath, StringComparison.OrdinalIgnoreCase))
             {
@@ -176,9 +182,15 @@ namespace DarkSunRE.ViewModels
 
         private bool ValidatePaths()
         {
-            if (!Directory.Exists(OriginalGamePath))
+            // The dialog opens before the user has picked the original game
+            // folder. Do not report a missing original path for that expected,
+            // still-empty state.
+            if (string.IsNullOrWhiteSpace(OriginalGamePath))
+                return false;
+
+            if (!_fileService.DirectoryExists(OriginalGamePath))
             {
-                _statusService.ShowError("Original game path does not exist");
+                _statusService.ShowError($"Original game path does not exist: {OriginalGamePath}");
                 return false;
             }
 
@@ -202,7 +214,8 @@ namespace DarkSunRE.ViewModels
 
                 var projectData = CreateProjectFile();
 
-                _statusService.ShowSuccess($"Project '{ProjectName}' created successfully!");
+                _statusService.ShowSuccess(
+                    $"Project '{ProjectName}' created successfully! Saved to {projectData.ProjectFilePath}");
 
                 ProjectCreated?.Invoke(this, new ProjectCreatedEventArgs(projectData));
 
@@ -226,7 +239,13 @@ namespace DarkSunRE.ViewModels
                 return false;
             }
 
-            if (SelectedGame?.Type == ProjectType.AlQuadin)
+            if (SelectedGame == null)
+            {
+                _statusService.ShowError("Select a game first.");
+                return false;
+            }
+
+            if (SelectedGame.Type == ProjectType.AlQuadin)
             {
                 _statusService.ShowError("Al-Qadim's resource container format is not supported yet.");
                 return false;
@@ -234,7 +253,22 @@ namespace DarkSunRE.ViewModels
 
             if (!_fileService.DirectoryExists(OriginalGamePath))
             {
-                _statusService.ShowError("Original game path does not exist");
+                _statusService.ShowError($"Original game path does not exist: {OriginalGamePath}");
+                return false;
+            }
+
+            if (string.IsNullOrWhiteSpace(ModifiedGamePath))
+            {
+                _statusService.ShowError("Modified game path is required.");
+                return false;
+            }
+
+            if (!_fileService.IsValidGamePath(OriginalGamePath, SelectedGame.Type))
+            {
+                string expected = string.Join(", ", _gameDefinitionService.GetExpectedFiles(SelectedGame.Type));
+                _statusService.ShowError(
+                    $"The selected folder is not a {SelectedGame.Name} installation. " +
+                    $"Expected files: {expected}");
                 return false;
             }
 
@@ -245,6 +279,11 @@ namespace DarkSunRE.ViewModels
         {
             try
             {
+                if (string.IsNullOrWhiteSpace(ProjectFolderPath))
+                    ProjectFolderPath = ProjectStorage.GetProjectFolder(ProjectName);
+                if (!_fileService.DirectoryExists(ProjectFolderPath))
+                    _fileService.CreateDirectory(ProjectFolderPath);
+
                 if (_fileService.DirectoryExists(ModifiedGamePath))
                 {
                     var files = _fileService.GetFiles(ModifiedGamePath);
@@ -309,8 +348,16 @@ namespace DarkSunRE.ViewModels
                     }
                 }
 
+                if (copiedFiles == 0)
+                {
+                    _statusService.ShowError(
+                        $"No expected game files were found in '{OriginalGamePath}'. " +
+                        $"Expected: {string.Join(", ", expectedFiles)}");
+                    return false;
+                }
+
                 _statusService.ShowMessage($"Copied {copiedFiles} game files");
-                return copiedFiles > 0;
+                return true;
             }
             catch (Exception ex)
             {
@@ -323,20 +370,27 @@ namespace DarkSunRE.ViewModels
         {
             _statusService.ShowProgress("Creating project file...", 90);
 
+            if (string.IsNullOrWhiteSpace(ProjectFolderPath))
+                ProjectFolderPath = ProjectStorage.GetProjectFolder(ProjectName);
+            if (!_fileService.DirectoryExists(ProjectFolderPath))
+                _fileService.CreateDirectory(ProjectFolderPath);
+
+            var projectFilePath = ProjectStorage.GetProjectFilePath(ProjectName);
             var projectData = new ProjectCreationData
             {
                 ProjectName = ProjectName,
                 OriginalGamePath = OriginalGamePath,
                 ModifiedGamePath = ModifiedGamePath,
+                ProjectFilePath = projectFilePath,
                 JsonFolderPath = JsonFolderPath,
                 GameType = SelectedGame.Type,
                 CreatedDate = DateTime.Now,
             };
 
-            var projectFilePath = Path.Combine(ModifiedGamePath, $"{ProjectName}.dsproj");
             var projectJson = JsonSerializer.Serialize(projectData, new JsonSerializerOptions { WriteIndented = true });
             _fileService.WriteAllText(projectFilePath, projectJson);
 
+            _statusService.ShowMessage($"Project file: {projectFilePath}");
             return projectData;
         }
 
@@ -371,28 +425,6 @@ namespace DarkSunRE.ViewModels
             }
         }
 
-        private string MakeValidFileName(string name)
-        {
-            var invalidChars = Path.GetInvalidFileNameChars();
-            return new string(name.Where(ch => !invalidChars.Contains(ch)).ToArray());
-        }
-
-        private void UpdateModifiedGamePath()
-        {
-            if (!string.IsNullOrEmpty(ProjectName) && SelectedGame != null)
-            {
-                ModifiedGamePath = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-                    "DarkSunEditor",
-                    "Projects",
-                    ProjectName);
-
-                if (string.IsNullOrEmpty(JsonFolderPath))
-                {
-                    JsonFolderPath = Path.Combine(ModifiedGamePath, "json");
-                }
-            }
-        }
     }
 
     // Event args and DTO used by this VM (kept local)

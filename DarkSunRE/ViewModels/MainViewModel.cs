@@ -246,6 +246,12 @@ namespace DarkSunRE.ViewModels
                     e.ProjectData.JsonFolderPath,
                     e.ProjectData.GameType);
 
+                project.ProjectName = e.ProjectData.ProjectName;
+                project.ProjectFilePath = e.ProjectData.ProjectFilePath;
+                project.Created = e.ProjectData.CreatedDate;
+                project.LastModified = e.ProjectData.CreatedDate;
+                project.TransliterationRules = e.ProjectData.TransliterationRules ?? new List<TransliterationRule>();
+
                 CurrentProject = project;
                 _statusService.ShowSuccess($"Project '{project.ProjectName}' created!");
             };

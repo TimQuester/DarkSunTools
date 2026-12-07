@@ -293,9 +293,9 @@ namespace DarkSunRE.Services
         public async Task SaveProjectAsync(Project project, CancellationToken cancellationToken = default)
         {
             if (project == null) throw new ArgumentNullException(nameof(project));
-            if (string.IsNullOrWhiteSpace(project.ModifiedGamePath) || string.IsNullOrWhiteSpace(project.ProjectName))
+            if (string.IsNullOrWhiteSpace(project.ProjectName))
             {
-                _statusService?.ShowError("Project must have a name and a modified game path to be saved.");
+                _statusService?.ShowError("Project must have a name to be saved.");
                 return;
             }
 
@@ -315,13 +315,25 @@ namespace DarkSunRE.Services
                     TransliterationRules = project.TransliterationRules
                 };
 
-                if (!_fileService.DirectoryExists(project.ModifiedGamePath))
+                string projectFilePath = string.IsNullOrWhiteSpace(project.ProjectFilePath)
+                    ? ProjectStorage.GetProjectFilePath(project.ProjectName)
+                    : project.ProjectFilePath;
+                string projectFolder = Path.GetDirectoryName(projectFilePath);
+                if (!string.IsNullOrWhiteSpace(projectFolder) && !_fileService.DirectoryExists(projectFolder))
+                    _fileService.CreateDirectory(projectFolder);
+
+                if (!string.IsNullOrWhiteSpace(project.ModifiedGamePath) &&
+                    !_fileService.DirectoryExists(project.ModifiedGamePath))
                     _fileService.CreateDirectory(project.ModifiedGamePath);
 
-                var projectFilePath = Path.Combine(project.ModifiedGamePath, $"{MakeValidFileName(project.ProjectName)}.dsproj");
+                if (!string.IsNullOrWhiteSpace(project.JsonFolderPath) &&
+                    !_fileService.DirectoryExists(project.JsonFolderPath))
+                    _fileService.CreateDirectory(project.JsonFolderPath);
+
                 var json = JsonSerializer.Serialize(dto, new JsonSerializerOptions { WriteIndented = true });
 
                 await _fileService.WriteAllTextAsync(projectFilePath, json, null, cancellationToken).ConfigureAwait(false);
+                project.ProjectFilePath = projectFilePath;
 
                 project.LastModified = DateTime.Now;
                 OnProjectChanged(ProjectAction.Saved, project);
@@ -397,12 +409,6 @@ namespace DarkSunRE.Services
             }
 
             return resources;
-        }
-
-        private string MakeValidFileName(string name)
-        {
-            var invalidChars = Path.GetInvalidFileNameChars();
-            return new string(name.Where(ch => !invalidChars.Contains(ch)).ToArray());
         }
 
         public Task ScanGameResourcesAsync(Project project)

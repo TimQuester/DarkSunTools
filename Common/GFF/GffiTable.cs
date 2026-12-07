@@ -1,6 +1,7 @@
-﻿using System;
-using System.Collections.Concurrent;
+using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Threading;
 
 namespace DSunTools.Common.Gff
 {
@@ -9,14 +10,16 @@ namespace DSunTools.Common.Gff
         protected readonly byte[] Buffer;
         private readonly int StartPosition;
         private readonly int EntryCount;
-        private readonly ConcurrentDictionary<int, OptionalInt> IndexForResourceNumber;
+        private readonly Lazy<Dictionary<int, int>> IndexForResourceNumber;
 
         protected GffiTable(byte[] buffer, int startPosition, int entryCount)
         {
             this.Buffer = buffer;
             this.StartPosition = startPosition;
             this.EntryCount = entryCount;
-            this.IndexForResourceNumber = new ConcurrentDictionary<int, OptionalInt>();
+            this.IndexForResourceNumber = new Lazy<Dictionary<int, int>>(
+                BuildIndexForResourceNumber,
+                LazyThreadSafetyMode.ExecutionAndPublication);
         }
 
         public int GetStartPosition() => StartPosition;
@@ -29,17 +32,24 @@ namespace DSunTools.Common.Gff
 
         public OptionalInt GetIndexForResourceNumber(int resourceNumber)
         {
-            return IndexForResourceNumber.GetOrAdd(resourceNumber, number =>
+            return IndexForResourceNumber.Value.TryGetValue(resourceNumber, out int index)
+                ? new OptionalInt(index)
+                : OptionalInt.Empty;
+        }
+
+        private Dictionary<int, int> BuildIndexForResourceNumber()
+        {
+            // Building the map once is important for large containers such as
+            // DS2's OBJEX.GFF: a linear search per resource is O(n^2) and makes
+            // project loading look frozen for tens of seconds.
+            var indexByResourceNumber = new Dictionary<int, int>(EntryCount);
+            for (int i = 0; i < EntryCount; i++)
             {
-                for (int i = 0; i < EntryCount; i++)
-                {
-                    if (GetResourceNumber(i) == number) // Используем параметр лямбды 'number'
-                    {
-                        return new OptionalInt(i);
-                    }
-                }
-                return OptionalInt.Empty;
-            });
+                int resourceNumber = GetResourceNumber(i);
+                if (!indexByResourceNumber.ContainsKey(resourceNumber))
+                    indexByResourceNumber.Add(resourceNumber, i);
+            }
+            return indexByResourceNumber;
         }
 
         public int GetOffset(int index)

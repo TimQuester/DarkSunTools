@@ -1,4 +1,4 @@
-﻿<Window x:Class="DarkSunRE.Views.CreateProjectDialog"
+<Window x:Class="DarkSunRE.Views.CreateProjectDialog"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
@@ -6,7 +6,7 @@
         xmlns:local="clr-namespace:DarkSunRE.Views"
         xmlns:viewModels="clr-namespace:DarkSunRE.ViewModels"
         mc:Ignorable="d"
-        Title="New project" Height="500" Width="600"
+        Title="New project" Height="580" Width="600"
         WindowStartupLocation="CenterOwner"
         ResizeMode="NoResize"
         d:DataContext="{d:DesignInstance viewModels:CreateProjectViewModel}">
@@ -37,6 +37,9 @@
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
         <!-- Game Selection -->
@@ -50,9 +53,13 @@
         <TextBox Grid.Row="3" Text="{Binding ProjectName, UpdateSourceTrigger=PropertyChanged}"
                  Margin="5"/>
 
+        <!-- Fixed project folder -->
+        <TextBlock Text="Project Folder:" Grid.Row="4" FontWeight="Bold" Margin="0,10,0,0"/>
+        <TextBox Grid.Row="5" Text="{Binding ProjectFolderPath, Mode=OneWay}" IsReadOnly="True" Margin="5"/>
+
         <!-- Original Game Path -->
-        <TextBlock Text="Original Game Path:" Grid.Row="4" FontWeight="Bold" Margin="0,10,0,0"/>
-        <Grid Grid.Row="5">
+        <TextBlock Text="Original Game Path:" Grid.Row="6" FontWeight="Bold" Margin="0,10,0,0"/>
+        <Grid Grid.Row="7">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>
@@ -63,8 +70,8 @@
         </Grid>
 
         <!-- Modified Game Path -->
-        <TextBlock Text="Modified Game Path:" Grid.Row="6" FontWeight="Bold" Margin="0,10,0,0"/>
-        <Grid Grid.Row="7">
+        <TextBlock Text="Modified Game Path:" Grid.Row="8" FontWeight="Bold" Margin="0,10,0,0"/>
+        <Grid Grid.Row="9">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>
@@ -75,8 +82,8 @@
         </Grid>
 
         <!-- JSON Folder Path -->
-        <TextBlock Text="JSON Folder Path:" Grid.Row="8" FontWeight="Bold" Margin="0,10,0,0"/>
-        <Grid Grid.Row="9">
+        <TextBlock Text="JSON Folder Path:" Grid.Row="10" FontWeight="Bold" Margin="0,10,0,0"/>
+        <Grid Grid.Row="11">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>
@@ -86,7 +93,7 @@
                     Margin="5"/>
         </Grid>
 
-        <StackPanel Grid.Row="10" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20">
+        <StackPanel Grid.Row="12" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20">
             <Button Content="Create" Command="{Binding CreateCommand}" 
                     IsDefault="True" Style="{StaticResource AccentButtonStyle}"/>
             <Button Content="Cancel" Command="{Binding CancelCommand}" 

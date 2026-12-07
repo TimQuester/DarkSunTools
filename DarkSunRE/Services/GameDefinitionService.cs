@@ -1,4 +1,4 @@
-﻿using DarkSunRE.Models;
+using DarkSunRE.Models;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -179,14 +179,21 @@ namespace DarkSunRE.Services
                 Developer = "Strategic Simulations, Inc.",
                 Publisher = "Strategic Simulations, Inc.",
                 ReleaseYear = 1994,
-                DefaultExecutable = "DSUN2.EXE",
-                RequiredFiles = new[] { "DSUN2.EXE", "DATA.GFF", "TEXT.GFF" },
-                OptionalFiles = new[] { "SOUND.GFF", "MOVIE.GFF" },
+                DefaultExecutable = "dsun.exe",
+                RequiredFiles = new[] { "dsun.exe", "RESFLOP.GFF", "OBJEX.GFF", "GPLDATA.GFF" },
+                OptionalFiles = new[] { "SOUND.EXE", "CHARTRAN.EXE", "dsun2patcher.exe" },
                 SupportedFileFormats = new[] { "*.GFF"},
                 IconResourcePath = "pack://application:,,,/Resources/Images/darksun2.png",
                 KnownVersions = new[]
                 {
-                    new VersionInfo { Version = "1.0", ExecutableSize = 278528, Description = "Original release" }
+                    new VersionInfo { Version = "1.0", ExecutableSize = 634208, Description = "Original release (DSUN.EXE)" }
+                },
+                FileDescriptions = new Dictionary<string, string>
+                {
+                    ["RESFLOP.GFF"] = "Main resource file (interface, graphics, sounds)",
+                    ["OBJEX.GFF"] = "Object/creature definitions",
+                    ["GPLDATA.GFF"] = "Text and dialogue resources",
+                    ["RGN*.GFF"] = "Region maps"
                 }
             };
 

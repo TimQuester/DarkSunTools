@@ -26,6 +26,14 @@ namespace DarkSunRE.Models
         /// <summary>Number of payload bytes, through the terminator.</summary>
         public int EncodedLength { get; set; }
 
+        /// <summary>Offset of the instruction that owns this string.</summary>
+        public int InstructionOffset { get; set; }
+
+        /// <summary>Offset just past the owning instruction.</summary>
+        public int InstructionEnd { get; set; }
+
+        public byte Opcode { get; set; }
+
         public GplStringSubType SubType { get; set; } = GplStringSubType.Compressed;
 
         public string OriginalString { get; set; }

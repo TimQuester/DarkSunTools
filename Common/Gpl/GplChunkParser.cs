@@ -41,6 +41,7 @@ namespace DSunTools.Common.Gpl
             if (data == null) throw new ArgumentNullException(nameof(data));
 
             var strings = new List<GplStringSpan>();
+            var instructionEnds = new Dictionary<int, int>();
             var ctx = new Context(data, strings);
             int pos = 0;
             bool aligned = true;
@@ -57,6 +58,7 @@ namespace DSunTools.Common.Gpl
 
                 int consumed = ReadParams(ctx, opcode, pos, 0, out bool bestEffort);
                 pos += consumed;
+                instructionEnds[instructionOffset] = pos;
 
                 if (bestEffort)
                 {
@@ -76,7 +78,22 @@ namespace DSunTools.Common.Gpl
             if (pos != data.Length)
                 aligned = false;
 
-            return new GplParseResult(aligned, pos, error, strings);
+            var stringsWithInstructionEnd = new List<GplStringSpan>(strings.Count);
+            foreach (GplStringSpan span in strings)
+            {
+                int instructionEnd = span.InstructionEnd;
+                if (instructionEnd == 0 &&
+                    instructionEnds.TryGetValue(span.InstructionOffset, out int parsedEnd))
+                {
+                    instructionEnd = parsedEnd;
+                }
+
+                stringsWithInstructionEnd.Add(instructionEnd == span.InstructionEnd
+                    ? span
+                    : span with { InstructionEnd = instructionEnd });
+            }
+
+            return new GplParseResult(aligned, pos, error, stringsWithInstructionEnd);
         }
 
         private sealed class Context

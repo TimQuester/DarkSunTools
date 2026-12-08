@@ -31,6 +31,9 @@ namespace DarkSunRE.ViewModels
         public string JsonFolderPath { get; set; }
         public string TransliterationTableText { get; set; }
 
+        /// <summary>Opt-in generation mode for shortened GPL strings.</summary>
+        public bool ExperimentalGplStringResize { get; set; }
+
         public ICommand BrowseOriginalCommand { get; }
         public ICommand BrowseModifiedCommand { get; }
         public ICommand BrowseJsonCommand { get; }
@@ -44,10 +47,12 @@ namespace DarkSunRE.ViewModels
             ModifiedGamePath = project.ModifiedGamePath;
             JsonFolderPath = project.JsonFolderPath ?? project.JsonFolderPath; // legacy field may still be present
             TransliterationTableText = BuildTableText(project.TransliterationRules);
+            ExperimentalGplStringResize = project.ExperimentalGplStringResize;
             OnPropertyChanged(nameof(OriginalGamePath));
             OnPropertyChanged(nameof(ModifiedGamePath));
             OnPropertyChanged(nameof(JsonFolderPath));
             OnPropertyChanged(nameof(TransliterationTableText));
+            OnPropertyChanged(nameof(ExperimentalGplStringResize));
         }
 
         private void BrowseOriginal()
@@ -79,7 +84,14 @@ namespace DarkSunRE.ViewModels
         private void Save()
         {
             // Return edited paths via DialogResult payload
-            OnOk(new { Original = OriginalGamePath, Modified = ModifiedGamePath, Json = JsonFolderPath, TransliterationRules = ParseTable(TransliterationTableText) });
+            OnOk(new
+            {
+                Original = OriginalGamePath,
+                Modified = ModifiedGamePath,
+                Json = JsonFolderPath,
+                TransliterationRules = ParseTable(TransliterationTableText),
+                ExperimentalGplStringResize
+            });
         }
 
         private void Cancel()

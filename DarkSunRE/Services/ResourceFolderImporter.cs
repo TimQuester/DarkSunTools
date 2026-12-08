@@ -207,13 +207,13 @@ namespace DarkSunRE.Services
                        resourceTag == "BMA" ||
                        (resourceTag == "BMP" && cinematic);
 
-            // CINE stills are shown with whatever palette the preceding ACF
-            // script left active, so PAL-1000/first PAL can be wrong (for
-            // example BMP-10 and BMP-11 use PAL-8). The exported PNG carries
-            // the colors that were visible in the editor; pick the PAL chunk
-            // that matches those colors best before remapping.
-            Palette palette = resourceTag == "BMP" && cinematic
-                ? FindBestPalette(file, gff, imported)
+            // The exported PNG carries the colors that were visible in the
+            // editor. Pick the PAL chunk that covers them best instead of
+            // blindly using PAL-1000/first PAL: CINE stills use different
+            // palettes (BMP-3 -> PAL-3, BMP-10/11 -> PAL-8), and DS2 images
+            // such as BMP-11011 have their own numbered PAL-11011.
+            Palette? palette = resourceTag == "BMP"
+                ? FindBestPalette(file, gff, resource.Number, imported)
                 : null;
             palette ??= FindPalette(file);
             // Cinematics switch palettes during playback (the ACF script holds
@@ -382,67 +382,44 @@ namespace DarkSunRE.Services
         /// visible, so an exact-color vote is stable even when the user edited
         /// the picture and introduced a few new colors.
         /// </summary>
-        private static Palette FindBestPalette(
+        private static Palette? FindBestPalette(
             ResourceFile file,
             GffFile gff,
+            int resourceNumber,
             IReadOnlyList<AnimationPngCodec.ImportedFrame> frames)
         {
             if (frames == null || frames.Count == 0)
                 return null;
 
-            var paletteResources = file.Resources
-                .Where(resource => string.Equals(resource.Tag?.Trim(), "PAL", StringComparison.Ordinal))
-                .ToList();
-            if (paletteResources.Count == 0)
-                return null;
-
-            var colorWeights = new Dictionary<int, int>();
-            foreach (AnimationPngCodec.ImportedFrame frame in frames)
+            var candidates = new List<Palette>();
+            Palette? preferred = null;
+            foreach (ResourceInfo resource in file.Resources)
             {
-                for (int i = 0; i < frame.Pixels.Length; i++)
-                {
-                    int index = frame.Pixels[i];
-                    if (index >= frame.Palette.Count)
-                        continue;
+                if (!string.Equals(resource.Tag?.Trim(), "PAL", StringComparison.Ordinal))
+                    continue;
 
-                    var color = frame.Palette[index];
-                    int key = (color.R << 16) | (color.G << 8) | color.B;
-                    colorWeights.TryGetValue(key, out int weight);
-                    colorWeights[key] = weight + 1;
-                }
-            }
-
-            Palette best = null;
-            long bestScore = -1;
-            foreach (ResourceInfo resource in paletteResources)
-            {
                 byte[] data = resource.ModifiedData ?? gff.GetResourceData(resource.Tag, resource.Number);
                 if (data == null || data.Length != 768)
                     continue;
 
                 Palette candidate = Palette.FromPalData(data);
-                var candidateColors = new HashSet<int>();
-                for (int i = 0; i < 256; i++)
+                candidates.Add(candidate);
+                if (resource.Number == resourceNumber)
                 {
-                    var color = candidate.GetColor(i);
-                    candidateColors.Add((color.Red << 16) | (color.Green << 8) | color.Blue);
-                }
-
-                long score = 0;
-                foreach (var pair in colorWeights)
-                {
-                    if (candidateColors.Contains(pair.Key))
-                        score += pair.Value;
-                }
-
-                if (score > bestScore)
-                {
-                    bestScore = score;
-                    best = candidate;
+                    // DS2's RESFLOP uses the same number for a picture and
+                    // its palette (BMP-11011 -> PAL-11011). Numbered stills
+                    // below 10000 are DS1 cinematics, where BMP-10/11 use
+                    // PAL-8 rather than the same-numbered PAL-10/11.
+                    if (resourceNumber >= 10000)
+                        return candidate;
+                    preferred = candidate;
                 }
             }
 
-            return bestScore > 0 ? best : null;
+            PaletteMatch match = PaletteMatcher.FindBestPalette(frames, candidates, preferred);
+            return match.Coverage >= PaletteMatcher.ReliableCoverage
+                ? match.Palette
+                : null;
         }
 
         private static bool ImportInterfaceJson(GffFile gff, ResourceInfo resource, string path)

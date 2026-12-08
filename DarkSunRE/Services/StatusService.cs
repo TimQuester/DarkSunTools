@@ -1,7 +1,8 @@
-﻿using DarkSunRE.Commands;
+using DarkSunRE.Commands;
 using System;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Windows;
 using System.Windows.Input;
 
 namespace DarkSunRE.Services
@@ -20,6 +21,7 @@ namespace DarkSunRE.Services
         public StatusService()
         {
             ClearCommand = new RelayCommand(Clear);
+            CopyCommand = new RelayCommand(CopyCurrentMessage);
             ShowHistoryCommand = new RelayCommand(ShowHistory);
         }
 
@@ -65,9 +67,10 @@ namespace DarkSunRE.Services
         public StatusMessageType MessageType => CurrentMessage?.Type ?? StatusMessageType.Info;
         public double Progress => CurrentMessage?.Progress ?? 0.0;
         public bool IsIndeterminate => CurrentMessage?.IsIndeterminate ?? false;
-        public bool IsVisible => true; // statusbar always visible; content depends on Message
+        public bool IsVisible => CurrentMessage != null;
 
         public ICommand ClearCommand { get; }
+        public ICommand CopyCommand { get; }
         public ICommand ShowHistoryCommand { get; }
 
         public event EventHandler<StatusChangedEventArgs> StatusChanged;
@@ -116,16 +119,30 @@ namespace DarkSunRE.Services
 
         public void Clear()
         {
-            // Instead of removing the last message, push an outcome message (keeps statusbar content stable).
-            var outcomeText = !string.IsNullOrEmpty(_lastOutcomeMessage) ? _lastOutcomeMessage : "Ready";
-            var outcomeMsg = new StatusMessage
+            // Dismiss the current message. The next Show* call brings the
+            // status bar back with fresh content.
+            CurrentMessage = null;
+        }
+
+        private void CopyCurrentMessage()
+        {
+            StatusMessage message = CurrentMessage;
+            if (message == null || string.IsNullOrEmpty(message.Message))
+                return;
+
+            string text = message.Message;
+            if (message.Exception != null)
+                text += Environment.NewLine + message.Exception;
+
+            try
             {
-                Message = outcomeText,
-                Type = _lastOutcomeType,
-                Timestamp = DateTime.Now,
-                IsIndeterminate = false
-            };
-            PushMessage(outcomeMsg);
+                Clipboard.SetText(text);
+            }
+            catch (Exception)
+            {
+                // Clipboard can be locked by another process; don't replace
+                // the message the user is trying to copy.
+            }
         }
 
         public void ShowError(string message, Exception exception = null)

@@ -251,6 +251,7 @@ namespace DarkSunRE.ViewModels
                 project.Created = e.ProjectData.CreatedDate;
                 project.LastModified = e.ProjectData.CreatedDate;
                 project.TransliterationRules = e.ProjectData.TransliterationRules ?? new List<TransliterationRule>();
+                project.ExperimentalGplStringResize = e.ProjectData.ExperimentalGplStringResize;
 
                 CurrentProject = project;
                 _statusService.ShowSuccess($"Project '{project.ProjectName}' created!");
@@ -401,6 +402,7 @@ namespace DarkSunRE.ViewModels
                         CurrentProject.ModifiedGamePath = vm.ModifiedGamePath;
                         CurrentProject.JsonFolderPath = vm.JsonFolderPath;
                         CurrentProject.TransliterationRules = vm.GetTransliterationRules();
+                        CurrentProject.ExperimentalGplStringResize = vm.ExperimentalGplStringResize;
                         _statusService.SetProjectPath(CurrentProject.ModifiedGamePath ?? CurrentProject.OriginalGamePath);
                         _statusService.SetJsonFolder(CurrentProject.JsonFolderPath);
                         _projectService.SaveProject(CurrentProject);

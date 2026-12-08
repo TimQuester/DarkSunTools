@@ -366,6 +366,8 @@ namespace DarkSunRE
                 UserControl view = null;
                 if (documentViewModel is GplDocumentViewModel gplViewModel)
                 {
+                    gplViewModel.ExperimentalGplStringResize =
+                        project?.ExperimentalGplStringResize ?? false;
                     view = new GplDocumentView { DataContext = gplViewModel };
                 }
                 else if (documentViewModel is ImageResourceViewModel imageViewModel)

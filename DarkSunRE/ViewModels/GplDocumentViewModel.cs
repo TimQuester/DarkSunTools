@@ -59,6 +59,19 @@ namespace DarkSunRE.ViewModels
         public bool ParseAligned => _document.ParseAligned;
         public string ParseError => _document.ParseError ?? string.Empty;
 
+        public bool ExperimentalGplStringResize
+        {
+            get => _document.ExperimentalGplStringResize;
+            set
+            {
+                if (_document.ExperimentalGplStringResize == value)
+                    return;
+                _document.ExperimentalGplStringResize = value;
+                OnPropertyChanged();
+                RefreshValidation();
+            }
+        }
+
         public bool HasValidationErrors => _validationIssues.Count > 0;
         public int ValidationErrorCount => _validationIssues.Count;
         public string ValidationSummary => _validationSummary;
@@ -244,6 +257,43 @@ namespace DarkSunRE.ViewModels
             if (decodedStrings == null)
             {
                 throw new InvalidOperationException("Failed to deserialize GPL strings.");
+            }
+
+            // JSON files written before the instruction metadata existed do
+            // not carry InstructionOffset/InstructionEnd/Opcode. Restore that
+            // metadata from the chunk we parsed so experimental detours can
+            // still locate the owning instruction.
+            var metadataByNumber = _document.decodedStrings
+                .Where(s => s != null)
+                .GroupBy(s => s.StringNumber)
+                .ToDictionary(group => group.Key, group => group.First());
+            var metadataByStart = _document.decodedStrings
+                .Where(s => s != null)
+                .GroupBy(s => s.StartPosition)
+                .ToDictionary(group => group.Key, group => group.First());
+
+            foreach (GPLString s in decodedStrings)
+            {
+                if (s == null)
+                    continue;
+
+                GPLString? metadata = metadataByNumber.TryGetValue(s.StringNumber, out GPLString? byNumber)
+                    ? byNumber
+                    : metadataByStart.TryGetValue(s.StartPosition, out GPLString? byStart)
+                        ? byStart
+                        : null;
+                if (metadata != null)
+                {
+                    s.StartPosition = metadata.StartPosition;
+                    s.EndPosition = metadata.EndPosition;
+                    s.EncodedLength = metadata.EncodedLength;
+                    s.SubType = metadata.SubType;
+                    s.InstructionOffset = metadata.InstructionOffset;
+                    s.InstructionEnd = metadata.InstructionEnd;
+                    s.Opcode = metadata.Opcode;
+                    s.OriginalString = metadata.OriginalString;
+                    s.OriginalBytes = metadata.OriginalBytes;
+                }
             }
 
             DetachStrings();

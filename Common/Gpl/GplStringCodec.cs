@@ -30,7 +30,14 @@ namespace DSunTools.Common.Gpl
         GplStringSubType SubType,
         string Text,
         int InstructionOffset,
-        byte Opcode);
+        byte Opcode)
+    {
+        /// <summary>
+        /// Byte offset just past the instruction that contains this string.
+        /// Zero when the caller did not provide parser context.
+        /// </summary>
+        public int InstructionEnd { get; init; }
+    }
 
     /// <summary>
     /// Fixed-length codec for the 7-bit packed GPL string format.

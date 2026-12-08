@@ -196,10 +196,27 @@ namespace DarkSunRE.ViewModels
 
             // Загружаем доступные палитры из проекта
             LoadAvailablePalettes();
+            SelectedPalette = FindInitialPalette();
+        }
 
-            // Устанавливаем первую палитру по умолчанию
-            if (AvailablePalettes.Count > 0)
-                SelectedPalette = AvailablePalettes[0];
+        /// <summary>
+        /// DS2 images commonly use the palette with the same number
+        /// (BMP-11011 -> PAL-11011). Fall back to the first palette only when
+        /// there is no such match.
+        /// </summary>
+        private PaletteInfo FindInitialPalette()
+        {
+            if (_resourceInfo != null &&
+                _resourceInfo.Number >= 10000 &&
+                string.Equals(_resourceInfo.Tag?.Trim(), "BMP", StringComparison.Ordinal))
+            {
+                PaletteInfo sameNumber = AvailablePalettes.FirstOrDefault(
+                    palette => palette.Number == _resourceInfo.Number);
+                if (sameNumber != null)
+                    return sameNumber;
+            }
+
+            return AvailablePalettes.FirstOrDefault();
         }
 
         public override void Reload()
@@ -285,8 +302,7 @@ namespace DarkSunRE.ViewModels
                 return;
             }
 
-            Palette targetPalette = _selectedPalette?.Palette;
-            if (targetPalette == null)
+            if (_selectedPalette?.Palette == null)
             {
                 _statusService?.ShowError("Select a palette before importing PNG frames.", null);
                 return;
@@ -338,6 +354,48 @@ namespace DarkSunRE.ViewModels
                         $"BMA/CMAT frames must stay {oldWidth}x{oldHeight}; got {width}x{height}.");
                 }
 
+                // The PNG carries the colors that were visible during export.
+                // Use the game palette that covers them best instead of the
+                // palette that happened to be selected when the editor opened
+                // (BMP-11011 must use PAL-11011, not the first PAL in the file).
+                PaletteInfo targetPaletteInfo = _selectedPalette;
+
+                // DS2 numbered stills normally have a matching numbered PAL
+                // (BMP-11011 -> PAL-11011). DS1 cinematic stills below 10000
+                // are different: BMP-10/11 use PAL-8, so they are matched by
+                // their PNG colors below.
+                PaletteInfo sameNumberPalette = null;
+                if (_resourceInfo != null &&
+                    _resourceInfo.Number >= 10000 &&
+                    string.Equals(_resourceInfo.Tag?.Trim(), "BMP", StringComparison.Ordinal))
+                {
+                    sameNumberPalette = AvailablePalettes.FirstOrDefault(
+                        paletteInfo => paletteInfo.Number == _resourceInfo.Number);
+                }
+
+                if (sameNumberPalette != null)
+                {
+                    targetPaletteInfo = sameNumberPalette;
+                }
+                else
+                {
+                    PaletteMatch match = PaletteMatcher.FindBestPalette(
+                        imported,
+                        AvailablePalettes.Select(paletteInfo => paletteInfo.Palette));
+                    if (match.Coverage >= PaletteMatcher.ReliableCoverage && match.Palette != null)
+                    {
+                        PaletteInfo matched = AvailablePalettes.FirstOrDefault(
+                            paletteInfo => ReferenceEquals(paletteInfo.Palette, match.Palette));
+                        if (matched != null)
+                            targetPaletteInfo = matched;
+                    }
+                }
+
+                Palette targetPalette = targetPaletteInfo?.Palette;
+                if (targetPalette == null)
+                    throw new InvalidDataException("Select a palette before importing PNG frames.");
+                bool paletteChanged = !ReferenceEquals(targetPaletteInfo, _selectedPalette);
+
                 var framePixels = new List<byte[]>(imported.Count);
                 var alphaMasks = new List<BitArray?>(imported.Count);
                 int nearestPixels = 0;
@@ -383,6 +441,8 @@ namespace DarkSunRE.ViewModels
                 _resourceInfo.ModifiedData = encoded;
                 _resourceInfo.IsModified = true;
                 LoadFrames();
+                if (targetPaletteInfo != null)
+                    SelectedPalette = targetPaletteInfo;
                 IsModified = true;
 
                 if (nearestPixels > 0)
@@ -394,8 +454,12 @@ namespace DarkSunRE.ViewModels
                 string controlNote = resizedControls > 0
                     ? $" Updated {resizedControls} WIND/BUTN record(s) for the new button size."
                     : string.Empty;
+                string paletteNote = paletteChanged && targetPaletteInfo != null
+                    ? $" Palette {targetPaletteInfo.Name} selected automatically."
+                    : string.Empty;
                 _statusService?.ShowSuccess(
                     $"Imported {imported.Count} PNG frame(s) into {_resourceInfo.Tag.Trim()}-{_resourceInfo.Number}." +
+                    paletteNote +
                     controlNote +
                     " Use Generate new file to write them into the GFF.");
             }

@@ -1044,6 +1044,7 @@ namespace DarkSunRE.ViewModels
                 var gff = _resourceService.ParseGffFile(file.Data);
                 ResourceFolderImportResult folderImport = ResourceFolderImporter.Import(CurrentProject, file, gff);
                 var updatedBytes = file.Data;
+                var skippedGplDetails = new List<string>();
 
                 if (file.Resources != null)
                 {
@@ -1057,7 +1058,10 @@ namespace DarkSunRE.ViewModels
                         if (doc != null)
                         {
                             doc.TransliterationRules = CurrentProject.TransliterationRules ?? new List<TransliterationRule>();
+                            doc.ExperimentalGplStringResize = CurrentProject.ExperimentalGplStringResize;
                             doc.ApplyStringChanges();
+                            foreach (int skippedNumber in doc.SkippedOverlongStrings)
+                                skippedGplDetails.Add($"{doc.Name} #{skippedNumber}");
                             replacement = doc.newBytes;
                         }
 
@@ -1084,11 +1088,18 @@ namespace DarkSunRE.ViewModels
                 string folderNote = folderImport.Imported > 0
                     ? $" Imported {folderImport.Imported} resource(s) from matching folders."
                     : string.Empty;
-                if (folderImport.Errors.Count > 0)
+                string gplNote = skippedGplDetails.Count > 0
+                    ? $" {skippedGplDetails.Count} GPL string(s) were left at their original length because the translation is longer than the original: " +
+                      string.Join(", ", skippedGplDetails.Take(5)) +
+                      (skippedGplDetails.Count > 5 ? " ..." : string.Empty) + "."
+                    : string.Empty;
+                if (folderImport.Errors.Count > 0 || skippedGplDetails.Count > 0)
                 {
                     _statusService.ShowWarning(
-                        $"Generated {outputPath}.{folderNote} Some folder imports failed: " +
-                        string.Join("; ", folderImport.Errors.Take(5)));
+                        $"Generated {outputPath}.{folderNote}{gplNote}" +
+                        (folderImport.Errors.Count > 0
+                            ? " Some folder imports failed: " + string.Join("; ", folderImport.Errors.Take(5))
+                            : string.Empty));
                 }
                 else
                 {

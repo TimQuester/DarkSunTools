@@ -86,6 +86,15 @@ namespace DarkSunRE.Models
         /// Таблица транслитерации для перекодирования ресурсов
         /// </summary>
         public List<TransliterationRule> TransliterationRules { get; set; } = new();
+
+        /// <summary>
+        /// Opt-in experimental mode: GPL generation trims trailing spaces and
+        /// rebuilds the owning instruction in place, adding a JUMP over the
+        /// unused tail. Chunk size and existing offsets do not change. Strings
+        /// that would grow beyond their original length are left unchanged.
+        /// The default fixed-length mode is unaffected.
+        /// </summary>
+        public bool ExperimentalGplStringResize { get; set; }
         #endregion
     }
 }

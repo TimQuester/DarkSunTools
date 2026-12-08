@@ -260,7 +260,8 @@ namespace DarkSunRE.Services
                     Created = dto.CreatedDate ?? DateTime.Now,
                     LastModified = dto.LastModifiedDate ?? File.GetLastWriteTime(projectFilePath),
                     ProjectType = dto.GameType,
-                    TransliterationRules = dto.TransliterationRules ?? new List<TransliterationRule>()
+                    TransliterationRules = dto.TransliterationRules ?? new List<TransliterationRule>(),
+                    ExperimentalGplStringResize = dto.ExperimentalGplStringResize
                 };
                 project.ProjectFilePath = projectFilePath;
 
@@ -312,7 +313,8 @@ namespace DarkSunRE.Services
                     GameType = project.ProjectType,
                     CreatedDate = project.Created,
                     LastModifiedDate = DateTime.Now,
-                    TransliterationRules = project.TransliterationRules
+                    TransliterationRules = project.TransliterationRules,
+                    ExperimentalGplStringResize = project.ExperimentalGplStringResize
                 };
 
                 string projectFilePath = string.IsNullOrWhiteSpace(project.ProjectFilePath)
@@ -426,6 +428,7 @@ namespace DarkSunRE.Services
             public DateTime? CreatedDate { get; set; }
             public DateTime? LastModifiedDate { get; set; }
             public List<TransliterationRule> TransliterationRules { get; set; }
+            public bool ExperimentalGplStringResize { get; set; }
         }
     }
 }

@@ -157,6 +157,20 @@ namespace DarkSunRE.Services
             if (frame == null) throw new ArgumentNullException(nameof(frame));
             if (targetPalette == null) throw new ArgumentNullException(nameof(targetPalette));
 
+            // A PNG exported by this tool keeps the selected game palette in
+            // its original index order. Preserve its indices in that case,
+            // even when the palette contains duplicate RGB entries; a
+            // color-only remap would collapse those indices and shift colors.
+            if (PaletteMatchesExactly(frame, targetPalette))
+            {
+                return new PaletteRemapResult
+                {
+                    Pixels = (byte[])frame.Pixels.Clone(),
+                    ExactPixels = frame.Pixels.Length,
+                    NearestPixels = 0
+                };
+            }
+
             var targetByColor = new Dictionary<int, byte>(256);
             for (int i = 0; i < 256; i++)
             {
@@ -208,6 +222,33 @@ namespace DarkSunRE.Services
                 ExactPixels = exact,
                 NearestPixels = nearest
             };
+        }
+
+        private static bool PaletteMatchesExactly(ImportedFrame frame, Palette targetPalette)
+        {
+            if (frame.Palette.Count != 256)
+                return false;
+
+            try
+            {
+                for (int i = 0; i < 256; i++)
+                {
+                    MediaColor source = frame.Palette[i];
+                    var target = targetPalette.GetColor(i);
+                    if (source.R != target.Red ||
+                        source.G != target.Green ||
+                        source.B != target.Blue)
+                    {
+                        return false;
+                    }
+                }
+            }
+            catch (ArgumentOutOfRangeException)
+            {
+                return false;
+            }
+
+            return true;
         }
 
         private static byte FindNearestColor(Palette palette, MediaColor source)

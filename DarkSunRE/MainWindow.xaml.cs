@@ -178,7 +178,9 @@ namespace DarkSunRE
 
             string resourceKey = resource.Type == ResourceType.DataRecord
                 ? $"{container.Name}:DATA"
-                : $"{container.Name}:{resource.Tag}:{resource.Number}";
+                : string.Equals(resource.Tag?.Trim(), "OJFF", StringComparison.Ordinal)
+                    ? $"{container.Name}:OJFF"
+                    : $"{container.Name}:{resource.Tag}:{resource.Number}";
             LayoutDocument alreadyOpen = layoutDocumentPane.Children
                 .OfType<LayoutDocument>()
                 .FirstOrDefault(document =>
@@ -298,6 +300,27 @@ namespace DarkSunRE
                             project.TransliterationRules,
                             originalName);
                     }
+                }
+                else if (string.Equals(resource.Tag?.Trim(), "OJFF", StringComparison.Ordinal))
+                {
+                    // OJFF is a 16-byte graphics/placement record. The names
+                    // translators need live in the matching RDFF blocks.
+                    byte[] gffBytes = container.Data;
+                    if (!string.IsNullOrWhiteSpace(project.ModifiedGamePath))
+                    {
+                        string modifiedPath = Path.Combine(project.ModifiedGamePath, container.Name);
+                        if (File.Exists(modifiedPath))
+                            gffBytes = File.ReadAllBytes(modifiedPath);
+                    }
+
+                    DSunTools.Common.Gff.GffFile gff = _resourceService.ParseGffFile(gffBytes);
+                    List<ResourceInfo> records = (container.Resources ?? new List<ResourceInfo>())
+                        .Where(r => r.Tag == "RDFF")
+                        .ToList();
+
+                    var objectNameViewModel = new ObjectNameViewModel(_resourceService);
+                    objectNameViewModel.Initialize(project, container, gff, records);
+                    documentViewModel = objectNameViewModel;
                 }
                 else if (resource.Type == ResourceType.DataRecord)
                 {
@@ -421,6 +444,10 @@ namespace DarkSunRE
                 else if (documentViewModel is DataRecordViewModel dataRecordViewModel)
                 {
                     view = new DataRecordView { DataContext = dataRecordViewModel };
+                }
+                else if (documentViewModel is ObjectNameViewModel objectNameViewModel)
+                {
+                    view = new ObjectNameView { DataContext = objectNameViewModel };
                 }
                 else if (documentViewModel is RawResourceViewModel rawResourceViewModel)
                 {

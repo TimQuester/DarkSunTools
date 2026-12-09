@@ -1,4 +1,4 @@
-﻿using DarkSunRE.Services;
+using DarkSunRE.Services;
 using DarkSunRE.ViewModels;
 using DarkSunRE.Views;
 using Microsoft.Extensions.DependencyInjection;
@@ -15,6 +15,13 @@ namespace DarkSunRE
 
         protected override void OnStartup(StartupEventArgs e)
         {
+            if (e.Args.Length > 0 &&
+                string.Equals(e.Args[0], "--export-images", StringComparison.OrdinalIgnoreCase))
+            {
+                RunImageExportCli(e.Args);
+                return;
+            }
+
             base.OnStartup(e);
 
             var serviceCollection = new ServiceCollection();
@@ -47,6 +54,47 @@ namespace DarkSunRE
 
             mainWindow.DataContext = mainViewModel;
             mainWindow.Show();
+        }
+
+        private void RunImageExportCli(string[] args)
+        {
+            if (args.Length < 3)
+            {
+                Shutdown(2);
+                return;
+            }
+
+            string outputDirectory = System.IO.Path.GetFullPath(args[2]);
+            string logPath = System.IO.Path.Combine(outputDirectory, "export.log");
+            try
+            {
+                GraphicsExportService.Result result =
+                    GraphicsExportService.ExportAll(args[1], outputDirectory);
+
+                var log = new System.Text.StringBuilder();
+                log.AppendLine($"Exported {result.PngFiles} PNG file(s) from {result.ImageResources} image resource(s).");
+                if (result.Errors.Count > 0)
+                {
+                    log.AppendLine($"{result.Errors.Count} error(s):");
+                    foreach (string error in result.Errors)
+                        log.AppendLine(error);
+                }
+                System.IO.File.WriteAllText(logPath, log.ToString());
+                Shutdown(result.Errors.Count == 0 ? 0 : 1);
+            }
+            catch (Exception ex)
+            {
+                try
+                {
+                    System.IO.Directory.CreateDirectory(outputDirectory);
+                    System.IO.File.WriteAllText(logPath, ex.ToString());
+                }
+                catch
+                {
+                    // Nothing else to report to a GUI-subsystem process.
+                }
+                Shutdown(1);
+            }
         }
 
         private IServiceProvider ConfigureServices(IServiceCollection services)

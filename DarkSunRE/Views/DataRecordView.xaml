@@ -1,0 +1,27 @@
+<UserControl x:Class="DarkSunRE.Views.DataRecordView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <DockPanel Margin="4">
+        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,4">
+            <Button Content="Сохранить в GFF" Command="{Binding SaveCommand}" Padding="8,2" Margin="0,0,8,0"/>
+            <TextBlock Text="{Binding StatusText}" VerticalAlignment="Center"/>
+        </StackPanel>
+        <DataGrid ItemsSource="{Binding Entries}"
+                  AutoGenerateColumns="False"
+                  CanUserAddRows="False"
+                  CanUserDeleteRows="False"
+                  SelectionMode="Single"
+                  HeadersVisibility="Column"
+                  EnableRowVirtualization="True">
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="#" Binding="{Binding Number}" IsReadOnly="True" Width="50"/>
+                <DataGridTextColumn Header="Тип" Binding="{Binding Kind}" IsReadOnly="True" Width="100"/>
+                <DataGridTextColumn Header="Оригинал" Binding="{Binding RawName}" IsReadOnly="True" Width="180"/>
+                <DataGridTextColumn Header="Имя (31)" Binding="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Width="*"/>
+                <DataGridTextColumn Header="Короткое (8)" Binding="{Binding ShortName, UpdateSourceTrigger=PropertyChanged}" Width="130"/>
+                <DataGridTextColumn Header="Ориг. кор." Binding="{Binding RawShortName}" IsReadOnly="True" Width="90"/>
+                <DataGridTextColumn Header="Параметры" Binding="{Binding ParamsHex}" IsReadOnly="True" Width="260"/>
+            </DataGrid.Columns>
+        </DataGrid>
+    </DockPanel>
+</UserControl>

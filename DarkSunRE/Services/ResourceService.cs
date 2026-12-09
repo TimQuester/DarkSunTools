@@ -30,6 +30,7 @@ namespace DarkSunRE.Services
                 ResourceType.Image => true,
                 ResourceType.Palette => true,
                 ResourceType.Font => true,
+                ResourceType.DataRecord => true,
                 ResourceType.Name => true,
                 ResourceType.RawData => false, // RawData редактируется как есть
                 _ => false
@@ -46,6 +47,7 @@ namespace DarkSunRE.Services
                 ResourceType.Animation => CreateAnimationResourceViewModel(resourceInfo, data),
                 ResourceType.Palette => CreatePaletteViewModel(resourceInfo, data),
                 ResourceType.Font => CreateFontResourceViewModel(resourceInfo, data),
+                ResourceType.DataRecord => new DataRecordViewModel(this),
                 ResourceType.Name => CreateNameResourceViewModel(resourceInfo, data),
                 _ => CreateRawDataViewModel(resourceInfo, data)
             };
@@ -84,6 +86,7 @@ namespace DarkSunRE.Services
                 ResourceType.RawData => ".dat",
                 ResourceType.AnimationControl => ".acf",
                 ResourceType.Name => ".nam",
+                ResourceType.DataRecord => ".dat",
                 _ => ".dat"
             };
         }
@@ -136,6 +139,7 @@ namespace DarkSunRE.Services
                 ResourceType.Palette => DecodePaletteResource(data),
                 ResourceType.Font => DecodeFontResource(data),
                 ResourceType.Text => DecodeTextResource(data),
+                ResourceType.DataRecord => data,
                 ResourceType.Name => DecodeNameResource(data),
                 _ => data // Для неизвестных типов возвращаем сырые данные
             };
@@ -149,6 +153,7 @@ namespace DarkSunRE.Services
                 ResourceType.Palette => EncodePaletteResource(content),
                 ResourceType.Font => EncodeFontResource(content),
                 ResourceType.Text => EncodeTextResource(content),
+                ResourceType.DataRecord => content as byte[] ?? Array.Empty<byte>(),
                 ResourceType.Name => EncodeNameResource(content),
                 _ => content as byte[] ?? Array.Empty<byte>()
             };
@@ -156,6 +161,15 @@ namespace DarkSunRE.Services
 
         public ResourceType DetectResourceType(string tag, byte[] data)
         {
+            // DATA-320..DATA-639 are 73-byte spell/monster records. Check the
+            // exact size before the catalog's generic RawData classification.
+            if (string.Equals(tag?.Trim(), "DATA", StringComparison.Ordinal) &&
+                data != null &&
+                data.Length == DataRecordEntry.RecordSize)
+            {
+                return ResourceType.DataRecord;
+            }
+
             ResourceTagInfo classification = ResourceCatalog.Classify(tag);
             if (classification.IsKnown)
                 return classification.Type;
@@ -169,6 +183,13 @@ namespace DarkSunRE.Services
 
         ResourceType IResourceService.DetectResourceType(string tag, byte[] data)
         {
+            if (string.Equals(tag?.Trim(), "DATA", StringComparison.Ordinal) &&
+                data != null &&
+                data.Length == DataRecordEntry.RecordSize)
+            {
+                return ResourceType.DataRecord;
+            }
+
             return DetectResourceType(tag, data);
         }
         private ResourceType DetectBySignature(byte[] data)

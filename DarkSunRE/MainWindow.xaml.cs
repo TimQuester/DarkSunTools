@@ -2,8 +2,10 @@ using DarkSunRE.Models;
 using DarkSunRE.ViewModels;
 using DarkSunRE.Views;
 using Microsoft.Win32;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.IO;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -174,7 +176,9 @@ namespace DarkSunRE
                 return;
             }
 
-            string resourceKey = $"{container.Name}:{resource.Tag}:{resource.Number}";
+            string resourceKey = resource.Type == ResourceType.DataRecord
+                ? $"{container.Name}:DATA"
+                : $"{container.Name}:{resource.Tag}:{resource.Number}";
             LayoutDocument alreadyOpen = layoutDocumentPane.Children
                 .OfType<LayoutDocument>()
                 .FirstOrDefault(document =>
@@ -295,6 +299,26 @@ namespace DarkSunRE
                             originalName);
                     }
                 }
+                else if (resource.Type == ResourceType.DataRecord)
+                {
+                    // One table for the whole file: all 73-byte DATA records.
+                    byte[] gffBytes = container.Data;
+                    if (!string.IsNullOrWhiteSpace(project.ModifiedGamePath))
+                    {
+                        string modifiedPath = Path.Combine(project.ModifiedGamePath, container.Name);
+                        if (File.Exists(modifiedPath))
+                            gffBytes = File.ReadAllBytes(modifiedPath);
+                    }
+
+                    DSunTools.Common.Gff.GffFile gff = _resourceService.ParseGffFile(gffBytes);
+                    List<ResourceInfo> records = (container.Resources ?? new List<ResourceInfo>())
+                        .Where(r => r.Tag == "DATA" && r.Size == DataRecordEntry.RecordSize)
+                        .ToList();
+
+                    var dataRecordViewModel = new DataRecordViewModel(_resourceService);
+                    dataRecordViewModel.Initialize(project, container, gff, records);
+                    documentViewModel = dataRecordViewModel;
+                }
                 else if (resource.Type == ResourceType.AnimationControl)
                 {
                     // ACF drives the cinematic player; this tool only decodes
@@ -393,6 +417,10 @@ namespace DarkSunRE
                 else if (documentViewModel is InterfaceResourceViewModel interfaceResourceViewModel)
                 {
                     view = new InterfaceResourceView { DataContext = interfaceResourceViewModel };
+                }
+                else if (documentViewModel is DataRecordViewModel dataRecordViewModel)
+                {
+                    view = new DataRecordView { DataContext = dataRecordViewModel };
                 }
                 else if (documentViewModel is RawResourceViewModel rawResourceViewModel)
                 {

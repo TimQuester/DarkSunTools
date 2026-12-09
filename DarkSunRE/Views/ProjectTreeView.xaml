@@ -80,6 +80,7 @@
                 <CheckBox Content="Palettes" IsChecked="{Binding ShowPalettes}" Margin="5"/>
                 <CheckBox Content="Fonts" IsChecked="{Binding ShowFonts}" Margin="5"/>
                 <CheckBox Content="Texts" IsChecked="{Binding ShowTexts}" Margin="5"/>
+                <CheckBox Content="DATA names" IsChecked="{Binding ShowDataRecords}" Margin="5"/>
                 <CheckBox Content="Scripts" IsChecked="{Binding ShowScripts}" Margin="5"/>
                 <CheckBox Content="Sounds" IsChecked="{Binding ShowSounds}" Margin="5"/>
                 <CheckBox Content="Music" IsChecked="{Binding ShowMusic}" Margin="5"/>

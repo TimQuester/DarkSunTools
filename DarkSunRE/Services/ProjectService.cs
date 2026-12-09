@@ -391,9 +391,13 @@ namespace DarkSunRE.Services
             {
                 var resourceData = gffFile.GetResourceData(descriptor.Tag, descriptor.Number);
                 var classification = ResourceCatalog.Classify(descriptor.Tag);
-                var resourceType = classification.IsKnown
-                    ? classification.Type
-                    : _resource_service.DetectResourceType(descriptor.Tag, resourceData);
+                var resourceType =
+                    string.Equals(descriptor.Tag?.Trim(), "DATA", StringComparison.Ordinal) &&
+                    descriptor.Size == DataRecordEntry.RecordSize
+                        ? ResourceType.DataRecord
+                        : classification.IsKnown
+                            ? classification.Type
+                            : _resource_service.DetectResourceType(descriptor.Tag, resourceData);
                 string knownName = ResourceCatalog.GetKnownDisplayName(descriptor.Tag, descriptor.Number);
                 string knownDescription = ResourceCatalog.GetKnownDescription(descriptor.Tag, descriptor.Number);
 

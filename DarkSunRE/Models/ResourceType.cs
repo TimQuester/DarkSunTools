@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -23,6 +23,7 @@ namespace DarkSunRE.Models
         Animation,      // Анимации
         RawData,         // Бинарные данные
         AnimationControl,
+        DataRecord,     // DATA записи (заклинания/монстры, 73 байта)
         Name            // NAME ресурсы
     }
 }

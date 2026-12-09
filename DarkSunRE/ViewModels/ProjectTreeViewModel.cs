@@ -38,6 +38,7 @@ namespace DarkSunRE.ViewModels
         private bool _showMaps = true;
         private bool _showAnimations = true;
         private bool _showInterface = true;
+        private bool _showDataRecords = true;
         private bool _showRawData = true;
         private bool _showAnimationControls = true;
         private bool _showNames = true;
@@ -235,6 +236,16 @@ namespace DarkSunRE.ViewModels
             }
         }
 
+        public bool ShowDataRecords
+        {
+            get => _showDataRecords;
+            set
+            {
+                SetProperty(ref _showDataRecords, value);
+                ApplyFilters();
+            }
+        }
+
         public bool ShowRawData
         {
             get => _showRawData;
@@ -290,6 +301,7 @@ namespace DarkSunRE.ViewModels
             ShowMaps = true;
             ShowAnimations = true;
             ShowInterface = true;
+            ShowDataRecords = true;
             ShowRawData = true;
             ShowAnimationControls = true;
             ShowNames = true;
@@ -311,6 +323,7 @@ namespace DarkSunRE.ViewModels
             ShowMaps = false;
             ShowAnimations = false;
             ShowInterface = false;
+            ShowDataRecords = false;
             ShowRawData = false;
             ShowAnimationControls = false;
             ShowNames = false;
@@ -1287,6 +1300,7 @@ namespace DarkSunRE.ViewModels
                     ResourceType.Character => ShowCharacters,
                     ResourceType.Map => ShowMaps,
                     ResourceType.Animation => ShowAnimations,
+                    ResourceType.DataRecord => ShowDataRecords,
                     ResourceType.RawData => ShowRawData,
                     ResourceType.AnimationControl => ShowAnimationControls,
                     ResourceType.Name => ShowNames,
@@ -1342,6 +1356,9 @@ namespace DarkSunRE.ViewModels
                     break;
                 case "Interface":
                     ShowInterface = !ShowInterface;
+                    break;
+                case "DataRecords":
+                    ShowDataRecords = !ShowDataRecords;
                     break;
                 case "RawData":
                     ShowRawData = !ShowRawData;

@@ -4,6 +4,10 @@
     <DockPanel Margin="4">
         <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,4">
             <Button Content="Сохранить в GFF" Command="{Binding SaveCommand}" Padding="8,2" Margin="0,0,8,0"/>
+            <Button Content="Экспорт JSON" Command="{Binding ExportJsonCommand}" Padding="8,2" Margin="0,0,8,0"
+                    ToolTip="Экспортировать имена в JSON проекта"/>
+            <Button Content="Импорт JSON" Command="{Binding ImportJsonCommand}" Padding="8,2" Margin="0,0,8,0"
+                    ToolTip="Загрузить имена из JSON проекта; затем нажмите «Сохранить в GFF»"/>
             <TextBlock Text="{Binding StatusText}" VerticalAlignment="Center"/>
         </StackPanel>
         <DataGrid ItemsSource="{Binding Entries}"

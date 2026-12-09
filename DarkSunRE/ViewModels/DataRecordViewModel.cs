@@ -8,6 +8,8 @@ using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
 using System.Windows.Input;
 
 namespace DarkSunRE.ViewModels
@@ -26,8 +28,17 @@ namespace DarkSunRE.ViewModels
         private List<ResourceInfo> _records = new();
         private List<TransliterationRule> _rules = new();
 
+        private static readonly JsonSerializerOptions JsonOptions = new()
+        {
+            WriteIndented = true,
+            PropertyNameCaseInsensitive = true,
+            Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+        };
+
         public ObservableCollection<DataRecordEntry> Entries { get; } = new();
         public ICommand SaveCommand { get; }
+        public ICommand ExportJsonCommand { get; }
+        public ICommand ImportJsonCommand { get; }
         public string StatusText { get; private set; } = string.Empty;
 
         public DataRecordViewModel(IResourceService resourceService)
@@ -37,6 +48,8 @@ namespace DarkSunRE.ViewModels
             ToolTip = "Таблица заклинаний и монстров";
             CanClose = true;
             SaveCommand = new RelayCommand(Save, () => IsModified);
+            ExportJsonCommand = new RelayCommand(ExportJson);
+            ImportJsonCommand = new RelayCommand(ImportJson);
         }
 
         public void Initialize(
@@ -105,6 +118,110 @@ namespace DarkSunRE.ViewModels
             StatusText = $"Записей: {Entries.Count} " +
                          $"(заклинаний: {Entries.Count(e => !e.IsMonster)}, " +
                          $"монстров: {Entries.Count(e => e.IsMonster)})";
+            OnPropertyChanged(nameof(StatusText));
+        }
+
+        private string GetJsonPath()
+        {
+            if (_project == null || string.IsNullOrWhiteSpace(_project.JsonFolderPath))
+                return string.Empty;
+
+            string stem = _container == null
+                ? "DATA"
+                : Path.GetFileNameWithoutExtension(_container.Name);
+            return Path.Combine(_project.JsonFolderPath, $"{stem}_DATA_names.json");
+        }
+
+        private void ExportJson()
+        {
+            string path = GetJsonPath();
+            if (string.IsNullOrEmpty(path))
+            {
+                SetStatus("Не задан JSON-путь проекта");
+                return;
+            }
+
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                var payload = new DataRecordJsonFile
+                {
+                    FileName = _container?.Name ?? string.Empty,
+                    Entries = Entries.Select(entry => new DataRecordJsonEntry
+                    {
+                        Number = entry.Number,
+                        Kind = entry.Kind,
+                        OriginalName = entry.RawName,
+                        OriginalShortName = entry.RawShortName,
+                        Name = entry.Name,
+                        ShortName = entry.ShortName,
+                        ParamsHex = entry.ParamsHex,
+                        Flag = entry.Flag
+                    }).ToList()
+                };
+
+                System.IO.File.WriteAllText(path, JsonSerializer.Serialize(payload, JsonOptions));
+                SetStatus($"Экспортировано {Entries.Count} записей → {path}");
+            }
+            catch (Exception ex)
+            {
+                SetStatus($"Ошибка экспорта: {ex.Message}");
+            }
+        }
+
+        private void ImportJson()
+        {
+            string path = GetJsonPath();
+            if (string.IsNullOrEmpty(path) || !System.IO.File.Exists(path))
+            {
+                SetStatus("JSON-файл DATA не найден");
+                return;
+            }
+
+            try
+            {
+                DataRecordJsonFile? payload = JsonSerializer.Deserialize<DataRecordJsonFile>(
+                    System.IO.File.ReadAllText(path),
+                    JsonOptions);
+                if (payload?.Entries == null)
+                {
+                    SetStatus("JSON-файл DATA пуст или повреждён");
+                    return;
+                }
+
+                var byNumber = Entries.ToDictionary(entry => entry.Number);
+                int applied = 0;
+                int missing = 0;
+                foreach (DataRecordJsonEntry item in payload.Entries)
+                {
+                    if (item == null)
+                        continue;
+
+                    if (!byNumber.TryGetValue(item.Number, out DataRecordEntry? target))
+                    {
+                        missing++;
+                        continue;
+                    }
+
+                    target.Name = item.Name ?? string.Empty;
+                    target.ShortName = item.ShortName ?? string.Empty;
+                    applied++;
+                }
+
+                IsModified = Entries.Any(entry => entry.IsModified);
+                SetStatus($"Импортировано {applied} записей" +
+                          (missing > 0 ? $", не найдено: {missing}" : string.Empty) +
+                          ". Нажмите «Сохранить в GFF».");
+            }
+            catch (Exception ex)
+            {
+                SetStatus($"Ошибка импорта: {ex.Message}");
+            }
+        }
+
+        private void SetStatus(string text)
+        {
+            StatusText = text;
             OnPropertyChanged(nameof(StatusText));
         }
 

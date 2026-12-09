@@ -311,12 +311,13 @@ namespace DarkSunRE.Models
         {
             return NormalizeTag(tag) switch
             {
-                "WIND" when number == 3020 => "DS2 main menu window",
-                "BUTN" when number >= 15306 && number <= 15309 =>
-                    $"DS2 main menu button (BUTN-{number})",
-                "ICON" when number >= 15105 && number <= 15109 =>
-                    $"DS2 main menu icon (ICON-{number})",
-                "APFM" when number == 15200 => "DS2 main menu panel",
+                "WIND" when number == 19500 => "DS2 main menu window",
+                "WIND" when number == 19501 => "DS2 main menu frame",
+                "BUTN" when number >= 19300 && number <= 19303 =>
+                    $"DS2 main menu button: {Ds2MainMenuLabel(number)}",
+                "ICON" when number >= 19111 && number <= 19114 =>
+                    $"DS2 main menu label: {Ds2MainMenuLabel(number - 19111 + 19300)}",
+                "APFM" when number >= 19200 && number <= 19201 => "DS2 main menu panel",
                 "WIND" when number == 3000 => "Main menu window",
                 "WIND" when number == 10500 => "Game menu window (ESC)",
                 "WIND" when number == 16500 => "Preferences window",
@@ -340,17 +341,19 @@ namespace DarkSunRE.Models
         {
             return NormalizeTag(tag) switch
             {
-                "WIND" when number == 3020 =>
-                    "DS2 initial menu. Items: BUTN 15306..15309 plus APFM 15200. " +
-                    "Edit the button text/icon in BUTN and the visible pixels in the matching ICON.",
-                "BUTN" when number >= 15306 && number <= 15309 =>
-                    $"DS2 main-menu button referenced by WIND-3020. " +
-                    $"Its icon_id points at an ICON resource; edit Text/IconId here.",
-                "ICON" when number >= 15105 && number <= 15109 =>
-                    $"DS2 main-menu button icon referenced by BUTN-{number}. " +
-                    "Edit these pixels to translate the initial menu.",
-                "APFM" when number == 15200 =>
-                    "DS2 main-menu panel/frame referenced by WIND-3020.",
+                "WIND" when number == 19500 =>
+                    "DS2 initial menu. Items: BUTN 19300..19303. " +
+                    "The visible captions are ICON 19111..19114, not text strings.",
+                "WIND" when number == 19501 =>
+                    "DS2 initial-menu frame; its APFM 19200/19201 items provide the background panel.",
+                "BUTN" when number >= 19300 && number <= 19303 =>
+                    $"DS2 main-menu button '{Ds2MainMenuLabel(number)}', used by WIND-19500. " +
+                    "Its icon_id points at ICON 19111..19114.",
+                "ICON" when number >= 19111 && number <= 19114 =>
+                    $"DS2 main-menu caption '{Ds2MainMenuLabel(number - 19111 + 19300)}', used by BUTN-{number - 19111 + 19300}. " +
+                    "Edit these pixels to change the visible caption.",
+                "APFM" when number >= 19200 && number <= 19201 =>
+                    "DS2 main-menu panel/background referenced by WIND-19501.",
                 "WIND" when number == 3000 =>
                     "Initial menu. Items: ACCL 8100 + BUTN 2048, 2049, 2050, 2051. " +
                     "The button captions are bitmap labels in ICON 2048..2051, not text strings.",
@@ -378,6 +381,18 @@ namespace DarkSunRE.Models
                 2049 => "CREATE CHARACTER",
                 2050 => "LOAD SAVED GAME",
                 2051 => "EXIT TO DOS",
+                _ => "menu button"
+            };
+        }
+
+        private static string Ds2MainMenuLabel(int buttonId)
+        {
+            return buttonId switch
+            {
+                19300 => "START GAME",
+                19301 => "CREATE CHARACTERS",
+                19302 => "LOAD SAVED GAME",
+                19303 => "EXIT TO DOS",
                 _ => "menu button"
             };
         }

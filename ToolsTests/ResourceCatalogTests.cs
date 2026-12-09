@@ -8,10 +8,10 @@ namespace ToolsTests
         [Fact]
         public void Ds2MainMenuResourcesHaveRecognizableNames()
         {
-            Assert.Equal("DS2 main menu window", ResourceCatalog.GetKnownDisplayName("WIND", 3020));
-            Assert.Contains("DS2 main menu button", ResourceCatalog.GetKnownDisplayName("BUTN", 15306));
-            Assert.Contains("DS2 main menu icon", ResourceCatalog.GetKnownDisplayName("ICON", 15105));
-            Assert.Equal("DS2 main menu panel", ResourceCatalog.GetKnownDisplayName("APFM", 15200));
+            Assert.Equal("DS2 main menu window", ResourceCatalog.GetKnownDisplayName("WIND", 19500));
+            Assert.Contains("START GAME", ResourceCatalog.GetKnownDisplayName("BUTN", 19300));
+            Assert.Contains("START GAME", ResourceCatalog.GetKnownDisplayName("ICON", 19111));
+            Assert.Equal("DS2 main menu panel", ResourceCatalog.GetKnownDisplayName("APFM", 19200));
         }
     }
 }

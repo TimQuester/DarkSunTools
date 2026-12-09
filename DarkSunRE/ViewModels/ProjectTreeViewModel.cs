@@ -37,6 +37,7 @@ namespace DarkSunRE.ViewModels
         private bool _showCharacters = true;
         private bool _showMaps = true;
         private bool _showAnimations = true;
+        private bool _showInterface = true;
         private bool _showRawData = true;
         private bool _showAnimationControls = true;
         private bool _showNames = true;
@@ -224,6 +225,16 @@ namespace DarkSunRE.ViewModels
             }
         }
 
+        public bool ShowInterface
+        {
+            get => _showInterface;
+            set
+            {
+                SetProperty(ref _showInterface, value);
+                ApplyFilters();
+            }
+        }
+
         public bool ShowRawData
         {
             get => _showRawData;
@@ -278,6 +289,7 @@ namespace DarkSunRE.ViewModels
             ShowCharacters = true;
             ShowMaps = true;
             ShowAnimations = true;
+            ShowInterface = true;
             ShowRawData = true;
             ShowAnimationControls = true;
             ShowNames = true;
@@ -298,6 +310,7 @@ namespace DarkSunRE.ViewModels
             ShowCharacters = false;
             ShowMaps = false;
             ShowAnimations = false;
+            ShowInterface = false;
             ShowRawData = false;
             ShowAnimationControls = false;
             ShowNames = false;
@@ -1255,8 +1268,12 @@ namespace DarkSunRE.ViewModels
             // Для ресурсов применяем фильтры
             else if (node.ItemType == ProjectItemType.Resource && node.Item is ResourceInfo resourceInfo)
             {
-                // Проверяем, должен ли ресурс отображаться в соответствии с фильтрами
-                bool shouldShow = resourceInfo.Type switch
+                // Interface resources (WIND/BUTN/APFM/EBOX/etc.) are also
+                // RawData in the catalog; give them their own filter so they
+                // don't disappear when the generic Raw Data filter is off.
+                bool shouldShow = resourceInfo.Group == ResourceGroup.UI
+                    ? ShowInterface
+                    : resourceInfo.Type switch
                 {
                     ResourceType.Image => ShowImages,
                     ResourceType.Palette => ShowPalettes,
@@ -1322,6 +1339,9 @@ namespace DarkSunRE.ViewModels
                     break;
                 case "Animations":
                     ShowAnimations = !ShowAnimations;
+                    break;
+                case "Interface":
+                    ShowInterface = !ShowInterface;
                     break;
                 case "RawData":
                     ShowRawData = !ShowRawData;

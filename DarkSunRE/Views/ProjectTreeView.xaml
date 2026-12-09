@@ -88,6 +88,7 @@
                 <CheckBox Content="Characters" IsChecked="{Binding ShowCharacters}" Margin="5"/>
                 <CheckBox Content="Maps" IsChecked="{Binding ShowMaps}" Margin="5"/>
                 <CheckBox Content="Animations" IsChecked="{Binding ShowAnimations}" Margin="5"/>
+                <CheckBox Content="Interface (WIND/BUTN)" IsChecked="{Binding ShowInterface}" Margin="5"/>
                 <CheckBox Content="Raw Data" IsChecked="{Binding ShowRawData}" Margin="5"/>
                 <CheckBox Content="Animation Controls" IsChecked="{Binding ShowAnimationControls}" Margin="5"/>
                 <CheckBox Content="Names" IsChecked="{Binding ShowNames}" Margin="5"/>

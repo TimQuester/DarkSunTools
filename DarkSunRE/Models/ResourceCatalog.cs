@@ -311,6 +311,12 @@ namespace DarkSunRE.Models
         {
             return NormalizeTag(tag) switch
             {
+                "WIND" when number == 3020 => "DS2 main menu window",
+                "BUTN" when number >= 15306 && number <= 15309 =>
+                    $"DS2 main menu button (BUTN-{number})",
+                "ICON" when number >= 15105 && number <= 15109 =>
+                    $"DS2 main menu icon (ICON-{number})",
+                "APFM" when number == 15200 => "DS2 main menu panel",
                 "WIND" when number == 3000 => "Main menu window",
                 "WIND" when number == 10500 => "Game menu window (ESC)",
                 "WIND" when number == 16500 => "Preferences window",
@@ -334,6 +340,17 @@ namespace DarkSunRE.Models
         {
             return NormalizeTag(tag) switch
             {
+                "WIND" when number == 3020 =>
+                    "DS2 initial menu. Items: BUTN 15306..15309 plus APFM 15200. " +
+                    "Edit the button text/icon in BUTN and the visible pixels in the matching ICON.",
+                "BUTN" when number >= 15306 && number <= 15309 =>
+                    $"DS2 main-menu button referenced by WIND-3020. " +
+                    $"Its icon_id points at an ICON resource; edit Text/IconId here.",
+                "ICON" when number >= 15105 && number <= 15109 =>
+                    $"DS2 main-menu button icon referenced by BUTN-{number}. " +
+                    "Edit these pixels to translate the initial menu.",
+                "APFM" when number == 15200 =>
+                    "DS2 main-menu panel/frame referenced by WIND-3020.",
                 "WIND" when number == 3000 =>
                     "Initial menu. Items: ACCL 8100 + BUTN 2048, 2049, 2050, 2051. " +
                     "The button captions are bitmap labels in ICON 2048..2051, not text strings.",

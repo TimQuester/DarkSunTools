@@ -1,4 +1,11 @@
-# DarkSunRE 1.16.4
+# DarkSunRE 1.16.5
+
+## Поиск по строкам JSON
+
+- Меню **Search → Search JSON strings...** открывает поиск по всем JSON-файлам проекта.
+- Индексируются GPL/MAS (`OriginalString`/`NewString`), тексты (`OriginalText`/`TranslatedText`), `DATA` и `OJFF` (`OriginalName`/`Name`, короткие имена), UI-поля (`OriginalValue`/`Value`).
+- Поиск работает по оригиналу, переводу или одновременно; есть учёт регистра.
+- В результатах показываются файл, ресурс/номер строки, сторона совпадения, оригинал и перевод.
 
 ## Массовая выгрузка графики
 
@@ -32,4 +39,4 @@
 
 ## Установка
 
-Архив `DarkSunRE-1.16.4-win-x64.zip` содержит self-contained сборку для Windows x64. .NET отдельно устанавливать не требуется.
+Архив `DarkSunRE-1.16.5-win-x64.zip` содержит self-contained сборку для Windows x64. .NET отдельно устанавливать не требуется.

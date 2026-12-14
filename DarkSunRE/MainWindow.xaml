@@ -75,6 +75,9 @@
                     <Separator/>
                     <MenuItem Header="E_xit" Command="{Binding ExitCommand}"/>
                 </MenuItem>
+                <MenuItem Header="_Search">
+                    <MenuItem Header="Search JSON strings..." Click="SearchJsonMenuItem_Click" InputGestureText="Ctrl+Shift+F"/>
+                </MenuItem>
                 <MenuItem Header="_View">
                     <MenuItem x:Name="FilesViewMenuItem"
                               Header="_Files panel"

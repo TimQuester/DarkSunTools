@@ -1,0 +1,42 @@
+<Window x:Class="DarkSunRE.Views.JsonStringSearchWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Поиск по строкам JSON"
+        Height="700" Width="1300"
+        WindowStartupLocation="CenterOwner">
+    <DockPanel Margin="8">
+        <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+            <StackPanel Orientation="Horizontal">
+                <TextBlock Text="Поиск:" VerticalAlignment="Center"/>
+                <TextBox x:Name="SearchBox"
+                         Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
+                         Width="380" Margin="6,0,12,0" VerticalContentAlignment="Center"/>
+                <CheckBox Content="Оригинал" IsChecked="{Binding SearchOriginal}"
+                          VerticalAlignment="Center" Margin="0,0,8,0"/>
+                <CheckBox Content="Перевод" IsChecked="{Binding SearchTranslation}"
+                          VerticalAlignment="Center" Margin="0,0,8,0"/>
+                <CheckBox Content="С учётом регистра" IsChecked="{Binding CaseSensitive}"
+                          VerticalAlignment="Center" Margin="0,0,12,0"/>
+                <Button Content="Найти" Command="{Binding SearchCommand}" Padding="12,3"/>
+                <Button Content="Очистить" Command="{Binding ClearCommand}" Padding="12,3" Margin="4,0,0,0"/>
+            </StackPanel>
+            <TextBlock Text="{Binding Status}" Margin="0,6,0,0" Foreground="Firebrick"/>
+        </StackPanel>
+        <TextBlock DockPanel.Dock="Bottom" Text="{Binding Folder}" Foreground="Gray" Margin="0,6,0,0"/>
+        <DataGrid ItemsSource="{Binding ResultsView}"
+                  AutoGenerateColumns="False"
+                  CanUserAddRows="False"
+                  CanUserDeleteRows="False"
+                  IsReadOnly="True"
+                  SelectionUnit="FullRow"
+                  EnableRowVirtualization="True"
+                  GridLinesVisibility="Horizontal">
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="Файл / ресурс" Binding="{Binding Location}" Width="260"/>
+                <DataGridTextColumn Header="Совпадение" Binding="{Binding MatchSide}" Width="90"/>
+                <DataGridTextColumn Header="Оригинал" Binding="{Binding OriginalPreview}" Width="*"/>
+                <DataGridTextColumn Header="Перевод" Binding="{Binding TranslationPreview}" Width="*"/>
+            </DataGrid.Columns>
+        </DataGrid>
+    </DockPanel>
+</Window>

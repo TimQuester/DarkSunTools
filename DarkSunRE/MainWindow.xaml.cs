@@ -49,6 +49,24 @@ namespace DarkSunRE
             UpdateActiveGplDocument();
         }
 
+        private void SearchJsonMenuItem_Click(object sender, RoutedEventArgs e)
+        {
+            if (DataContext is not MainViewModel viewModel ||
+                viewModel.CurrentProject == null ||
+                string.IsNullOrWhiteSpace(viewModel.CurrentProject.JsonFolderPath))
+            {
+                MessageBox.Show(this, "Сначала откройте проект с JSON-папкой.", "Поиск по JSON",
+                    MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+
+            var window = new JsonStringSearchWindow(viewModel.CurrentProject.JsonFolderPath)
+            {
+                Owner = this
+            };
+            window.ShowDialog();
+        }
+
         private void ExeStringsMenuItem_Click(object sender, RoutedEventArgs e)
         {
             if (DataContext is not MainViewModel viewModel || viewModel.CurrentProject == null)
